@@ -12,7 +12,8 @@ add_library(combobite_core STATIC
     src/checks.cpp
     src/candidates.cpp
     src/pricing.cpp
-    src/optimizer.cpp)
+    src/optimizer.cpp
+    src/case_runner.cpp)
 target_include_directories(combobite_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(combobite_core PUBLIC nlohmann_json::nlohmann_json)
 target_compile_definitions(combobite_core PUBLIC COMBOBITE_VERSION="${PROJECT_VERSION}")
@@ -70,3 +71,16 @@ target_link_libraries(optimizer_tests PRIVATE combobite_core)
 target_compile_options(optimizer_tests PRIVATE ${COMBOBITE_WARNINGS})
 add_test(NAME optimizer
     COMMAND optimizer_tests ${PROJECT_SOURCE_DIR})
+
+# Task 8.2: the optimizer test runner. The unit tests check the report
+# (stale cases, price changes, failures), and `optimizer_cases` runs the
+# real command on every hand-calculated case, exactly as
+# `combobite --test-optimizer` does.
+add_executable(case_runner_tests tests/test_case_runner.cpp)
+target_link_libraries(case_runner_tests PRIVATE combobite_core)
+target_compile_options(case_runner_tests PRIVATE ${COMBOBITE_WARNINGS})
+add_test(NAME case_runner
+    COMMAND case_runner_tests ${PROJECT_SOURCE_DIR})
+add_test(NAME optimizer_cases
+    COMMAND combobite-engine test-optimizer
+    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})

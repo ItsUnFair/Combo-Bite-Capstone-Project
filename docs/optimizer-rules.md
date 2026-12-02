@@ -195,6 +195,9 @@ A case **passes** (task 8.2) when the optimizer's result matches `result`,
 its total matches `total_cents` (and its calories match `calories` for a
 `most_calories` goal), and its order meets every part of the target. The items
 may differ from `order` when two orders tie.
+`combobite --test-optimizer` runs every case this way; see
+[tests/README.md](../tests/README.md#running-the-optimizer-cases-task-82)
+for the report it prints.
 
 ## When prices change
 

@@ -301,18 +301,8 @@ SearchStats find_candidates(const Chain& chain, const Target& target, const Purc
 
 // ---------------------------------------------------- showing an order ---
 
-namespace {
-
-// Identical things (same thing, same add-ons in the same places) grouped
-// into one line with a quantity, in the order they first appear.
-struct Line {
-    const Purchase* thing;
-    std::vector<std::pair<int, const AddOn*>> add_ons;  // (part, add-on)
-    int quantity;
-};
-
-std::vector<Line> group_lines(const Candidate& candidate) {
-    std::vector<Line> lines;
+std::vector<OrderLine> group_order(const Candidate& candidate) {
+    std::vector<OrderLine> lines;
     for (std::size_t t = 0; t < candidate.things.size(); ++t) {
         std::vector<std::pair<int, const AddOn*>> add_ons;
         for (const auto& a : candidate.add_ons)
@@ -320,7 +310,7 @@ std::vector<Line> group_lines(const Candidate& candidate) {
         std::sort(add_ons.begin(), add_ons.end(), [](const auto& a, const auto& b) {
             return a.first != b.first ? a.first < b.first : a.second->id < b.second->id;
         });
-        auto same = std::find_if(lines.begin(), lines.end(), [&](const Line& l) {
+        auto same = std::find_if(lines.begin(), lines.end(), [&](const OrderLine& l) {
             return l.thing == candidate.things[t] && l.add_ons == add_ons;
         });
         if (same != lines.end()) ++same->quantity;
@@ -329,11 +319,9 @@ std::vector<Line> group_lines(const Candidate& candidate) {
     return lines;
 }
 
-}  // namespace
-
 std::string describe_candidate(const Candidate& candidate) {
     std::string text;
-    for (const auto& line : group_lines(candidate)) {
+    for (const auto& line : group_order(candidate)) {
         if (!text.empty()) text += " + ";
         if (line.quantity > 1) text += std::to_string(line.quantity) + " x ";
         const Purchase& thing = *line.thing;
@@ -359,7 +347,7 @@ std::string describe_candidate(const Candidate& candidate) {
 nlohmann::json candidate_to_json(const Candidate& candidate) {
     using nlohmann::json;
     json out = json::array();
-    for (const auto& line : group_lines(candidate)) {
+    for (const auto& line : group_order(candidate)) {
         auto add_ons_on = [&](int part) {
             json list = json::array();
             for (const auto& [p, add_on] : line.add_ons)

@@ -7,8 +7,10 @@
 //   combobite-engine candidates --case <id> [--show N] [--limit N]
 //   combobite-engine solve <target file> [--data <folder>] [--json]
 //   combobite-engine solve --case <id> [--json]
+//   combobite-engine test-optimizer [--cases <file>] [--case <id>]
 //
-// The Python front end runs `combobite --check-data`, which calls check-data.
+// The Python front end runs `combobite --check-data`, which calls check-data,
+// and `combobite --test-optimizer`, which calls test-optimizer.
 // The front end will run `solve --json` to search (tasks 7.x and 4.3).
 #include <fstream>
 #include <iostream>
@@ -16,6 +18,7 @@
 #include <vector>
 
 #include "combobite/candidates.hpp"
+#include "combobite/case_runner.hpp"
 #include "combobite/optimizer.hpp"
 #include "combobite/pricing.hpp"
 #include "combobite/checks.hpp"
@@ -37,7 +40,8 @@ void print_usage(std::ostream& out) {
            "  combobite-engine candidates <target file> [--data <folder>] [--show N] [--limit N]\n"
            "  combobite-engine candidates --case <id> [--show N] [--limit N]\n"
            "  combobite-engine solve <target file> [--data <folder>] [--json]\n"
-           "  combobite-engine solve --case <id> [--json]\n";
+           "  combobite-engine solve --case <id> [--json]\n"
+           "  combobite-engine test-optimizer [--cases <file>] [--case <id>]\n";
 }
 
 std::string plural(int n, const char* word) {
@@ -293,6 +297,34 @@ int solve(const std::string& target_file, const std::string& case_id, std::strin
     return 0;
 }
 
+
+// Task 8.2 (use case 8): runs the hand-calculated optimizer cases through
+// the same search the customer uses. Run from the project folder: the case
+// file's data folders are relative to it. Exit codes: 0 = no failures
+// (stale cases don't count), 1 = a case failed, 2 = couldn't run.
+int test_optimizer(const std::string& cases_file, const std::string& only_id) {
+    CaseFile file;
+    try {
+        file = load_case_file(cases_file, ".", today_local());
+    } catch (const std::exception& e) {
+        std::cerr << "error: " << e.what() << " (run this from the project folder)\n";
+        return 2;
+    }
+    std::cout << "Optimizer tests from " << cases_file << "\n";
+    for (const auto& problem : file.load_problems)
+        std::cout << "  note: a chain file didn't load (run --check-data): " << problem << '\n';
+    std::cout << '\n';
+
+    CaseRunSummary summary;
+    try {
+        summary = run_cases(file, only_id);
+    } catch (const std::exception& e) {
+        std::cerr << "error: " << e.what() << '\n';
+        return 2;
+    }
+    print_case_report(std::cout, summary);
+    return summary.exit_code();
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -350,6 +382,19 @@ int main(int argc, char** argv) {
             return 2;
         }
         return solve(target_file, case_id, folder, as_json);
+    }
+    if (args[0] == "test-optimizer") {
+        std::string cases_file = kCasesFile, only_id;
+        for (std::size_t i = 1; i < args.size(); ++i) {
+            if (args[i] == "--cases" && i + 1 < args.size()) cases_file = args[++i];
+            else if (args[i] == "--case" && i + 1 < args.size()) only_id = args[++i];
+            else {
+                std::cerr << "error: unknown option '" << args[i] << "'\n";
+                print_usage(std::cerr);
+                return 2;
+            }
+        }
+        return test_optimizer(cases_file, only_id);
     }
     if (args[0] == "check-data") {
         std::string folder = kDefaultDataFolder;

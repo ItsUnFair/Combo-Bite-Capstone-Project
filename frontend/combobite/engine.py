@@ -1,7 +1,7 @@
 """Finding and running the C++ engine program, combobite-engine.
 
-For now this passes `combobite --check-data` through to the engine and lets
-the price refresh check a file before saving it. The JSON bridge for
+For now this passes `combobite --check-data` and `combobite --test-optimizer`
+through to the engine and lets the price refresh check a file before saving it. The JSON bridge for
 searching comes later (the engine bridge task).
 """
 
@@ -14,6 +14,7 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATA_FOLDER = PROJECT_ROOT / "data" / "chains"
+DEFAULT_CASES_FILE = PROJECT_ROOT / "tests" / "optimizer_cases.json"
 ENGINE_ENV_VAR = "COMBOBITE_ENGINE"
 
 _EXE = "combobite-engine.exe" if sys.platform == "win32" else "combobite-engine"
@@ -78,3 +79,28 @@ def check_data_quiet(data_folder: Path, root: Path = PROJECT_ROOT) -> tuple[int,
         check=False, capture_output=True, text=True,
     )
     return completed.returncode, completed.stdout
+
+
+def run_test_optimizer(
+    case: str | None = None, cases_file: Path = DEFAULT_CASES_FILE, root: Path = PROJECT_ROOT
+) -> int:
+    """Runs the hand-calculated optimizer cases in the engine (task 8.2, use
+    case 8), printing its report. The engine runs from the project folder,
+    since the case file's data folders are relative to it. Returns its exit
+    code: 0 = no failures, 1 = a case failed, 2 = couldn't run (or the engine
+    is missing)."""
+    try:
+        engine = find_engine(root)
+    except EngineNotFound as problem:
+        print(problem, file=sys.stderr)
+        return 2
+    cases_path = Path(cases_file).resolve()
+    try:  # shown in the report, so keep it short when it's inside the project
+        cases_path = cases_path.relative_to(Path(root).resolve())
+    except ValueError:
+        pass
+    command = [str(engine), "test-optimizer", "--cases", str(cases_path)]
+    if case:
+        command += ["--case", case]
+    completed = subprocess.run(command, cwd=root, check=False)
+    return completed.returncode

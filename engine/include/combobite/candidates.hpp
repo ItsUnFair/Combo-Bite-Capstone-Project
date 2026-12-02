@@ -160,6 +160,17 @@ struct SearchHooks {
 SearchStats find_candidates(const Chain& chain, const Target& target, const PurchaseList& purchases,
                             const SearchHooks& hooks);
 
+// One line of an order as a customer would read it: identical things (same
+// thing, same add-ons in the same places) grouped with a quantity.
+struct OrderLine {
+    const Purchase* thing = nullptr;
+    std::vector<std::pair<int, const AddOn*>> add_ons;  // (part, add-on), sorted
+    int quantity = 1;
+};
+
+// The order's lines, in the order their things first appear.
+std::vector<OrderLine> group_order(const Candidate& candidate);
+
 // The order in words, e.g. "Big Mac Meal (Big Mac, medium Fries, medium
 // Coca-Cola) + 2 x Cheeseburger with Add Cheese".
 std::string describe_candidate(const Candidate& candidate);

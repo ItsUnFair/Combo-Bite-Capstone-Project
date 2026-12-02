@@ -10,3 +10,38 @@ Shared test files that both the C++ engine and the Python front end use:
   the chain files to check the math and catch price changes
 
 Code tests live with their code, in `engine/tests/` and `frontend/tests/`.
+
+## Running the optimizer cases (task 8.2)
+
+```
+combobite --test-optimizer                 # every case
+combobite --test-optimizer --case <id>     # one case
+```
+
+This runs `combobite-engine test-optimizer` from the project folder, which
+sends each case through the same search the customer uses (`optimize`) and
+checks the answer. A case:
+
+- **passes** when the result matches, the total matches the hand total (and
+  the calories, for "most calories"), and the engine's order meets every part
+  of the target. The items may differ when orders tie on price.
+- **fails** otherwise. The report shows the expected order (priced at
+  today's prices, next to the total recorded in the case) and the engine's
+  order side by side, each with a full price breakdown, then a one-line
+  diagnosis:
+  - *Prices changed*: the expected order no longer costs what the case
+    says. Redo the hand calculation.
+  - *Check the hand calculation*: the engine's order meets the target and is
+    better than the expected one.
+  - *This looks like a bug in the optimizer*: the expected order meets the
+    target and is better than what the engine found.
+- is **stale** when it names a chain, item, size, combo, bundle, upsize,
+  add-on or choice that's no longer in the data. Stale cases are listed
+  separately and don't count as failures; rewrite them.
+
+The run ends with the counts and exits with 0 (no failures), 1 (a case
+failed) or 2 (couldn't run: the engine isn't built, the case file is
+missing, or `--case` names a case that isn't there).
+
+`ctest` runs the same command as the `optimizer_cases` test, so a build
+check catches a failing case too.

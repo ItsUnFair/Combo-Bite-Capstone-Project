@@ -3,6 +3,7 @@
 Working so far:
   combobite --version
   combobite --check-data [--data <folder>]   (task 6.4, runs the C++ engine's checks)
+  combobite --test-optimizer [--case <id>]   (task 8.2, runs the hand-calculated optimizer cases)
   combobite --refresh-prices --near <ZIP or address>   (pulls one store's prices per chain)
 The real command loop and chain selection come in tasks 1.2 and 1.3.
 """
@@ -11,7 +12,7 @@ import argparse
 from pathlib import Path
 
 from combobite import __version__
-from combobite.engine import DEFAULT_DATA_FOLDER, run_check_data
+from combobite.engine import DEFAULT_DATA_FOLDER, run_check_data, run_test_optimizer
 from combobite.prices import run_refresh
 
 
@@ -33,6 +34,13 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="FOLDER",
         help=f"folder holding the chain data files (default: {DEFAULT_DATA_FOLDER})",
     )
+    tests = parser.add_argument_group("developer tests (see tests/README.md)")
+    tests.add_argument(
+        "--test-optimizer",
+        action="store_true",
+        help="run the hand-calculated optimizer cases in tests/optimizer_cases.json through the engine",
+    )
+    tests.add_argument("--case", metavar="ID", help="with --test-optimizer, run only this case")
     refresh = parser.add_argument_group("refreshing prices (see docs/price-refresh.md)")
     refresh.add_argument(
         "--refresh-prices",
@@ -49,7 +57,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.case and not args.test_optimizer:
+        parser.error("--case only works with --test-optimizer")
+    if args.test_optimizer:
+        return run_test_optimizer(args.case)
     if args.check_data:
         return run_check_data(args.data)
     if args.refresh_prices:

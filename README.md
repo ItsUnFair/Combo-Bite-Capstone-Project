@@ -108,6 +108,22 @@ It lists errors (the chain won't load) and warnings by chain and entry. See
 rule. The front end finds the engine in `build/`; set the `COMBOBITE_ENGINE`
 environment variable to use one somewhere else.
 
+## Check the optimizer's answers
+
+After building the engine, run every hand-calculated case in
+`tests/optimizer_cases.json` through the same search the customer uses:
+
+```
+combobite --test-optimizer
+combobite --test-optimizer --case mcd_two_big_mac_meals
+```
+
+It runs entirely in the engine (no LLM, no internet). Each case prints
+`pass` or `FAIL`; a failure shows the expected and actual orders side by
+side with full price breakdowns. Cases that name something no longer on the
+menu are listed as stale. It exits with 1 if any case failed, so it can run
+from a script after every change. See [tests/README.md](tests/README.md).
+
 ## Refresh prices from a store
 
 With the engine built and a free Apify API token in the `APIFY_TOKEN`
