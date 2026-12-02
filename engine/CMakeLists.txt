@@ -11,7 +11,8 @@ add_library(combobite_core STATIC
     src/loader.cpp
     src/checks.cpp
     src/candidates.cpp
-    src/pricing.cpp)
+    src/pricing.cpp
+    src/optimizer.cpp)
 target_include_directories(combobite_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(combobite_core PUBLIC nlohmann_json::nlohmann_json)
 target_compile_definitions(combobite_core PUBLIC COMBOBITE_VERSION="${PROJECT_VERSION}")
@@ -61,3 +62,11 @@ target_link_libraries(pricing_tests PRIVATE combobite_core)
 target_compile_options(pricing_tests PRIVATE ${COMBOBITE_WARNINGS})
 add_test(NAME pricing
     COMMAND pricing_tests ${PROJECT_SOURCE_DIR})
+
+# Task 3.3: limits and choosing the best order, checked against every
+# hand-calculated case.
+add_executable(optimizer_tests tests/test_optimizer.cpp)
+target_link_libraries(optimizer_tests PRIVATE combobite_core)
+target_compile_options(optimizer_tests PRIVATE ${COMBOBITE_WARNINGS})
+add_test(NAME optimizer
+    COMMAND optimizer_tests ${PROJECT_SOURCE_DIR})

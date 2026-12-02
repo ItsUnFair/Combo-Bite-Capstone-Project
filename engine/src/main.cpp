@@ -5,15 +5,18 @@
 //   combobite-engine summary <chain file>
 //   combobite-engine candidates <target file> [--data <folder>] [--show N] [--limit N]
 //   combobite-engine candidates --case <id> [--show N] [--limit N]
+//   combobite-engine solve <target file> [--data <folder>] [--json]
+//   combobite-engine solve --case <id> [--json]
 //
 // The Python front end runs `combobite --check-data`, which calls check-data.
-// The JSON commands the front end will use for searching come in later tasks.
+// The front end will run `solve --json` to search (tasks 7.x and 4.3).
 #include <fstream>
 #include <iostream>
 #include <string>
 #include <vector>
 
 #include "combobite/candidates.hpp"
+#include "combobite/optimizer.hpp"
 #include "combobite/pricing.hpp"
 #include "combobite/checks.hpp"
 #include "combobite/dates.hpp"
@@ -32,7 +35,9 @@ void print_usage(std::ostream& out) {
            "  combobite-engine check-data [--data <folder>] [--today YYYY-MM-DD]\n"
            "  combobite-engine summary <chain file>\n"
            "  combobite-engine candidates <target file> [--data <folder>] [--show N] [--limit N]\n"
-           "  combobite-engine candidates --case <id> [--show N] [--limit N]\n";
+           "  combobite-engine candidates --case <id> [--show N] [--limit N]\n"
+           "  combobite-engine solve <target file> [--data <folder>] [--json]\n"
+           "  combobite-engine solve --case <id> [--json]\n";
 }
 
 std::string plural(int n, const char* word) {
@@ -100,27 +105,36 @@ int summary(const std::string& path) {
     return 0;
 }
 
+// "1,170".
+std::string with_commas(long long value) {
+    std::string n = std::to_string(value);
+    for (int i = static_cast<int>(n.size()) - 3; i > (value < 0 ? 1 : 0); i -= 3)
+        n.insert(static_cast<std::size_t>(i), ",");
+    return n;
+}
+
 // "1,170 cal", or "590+ cal" when some items have no calorie data.
 std::string calories_text(const PricedOrder& order) {
-    std::string n = std::to_string(order.calories);
-    for (int i = static_cast<int>(n.size()) - 3; i > 0; i -= 3) n.insert(static_cast<std::size_t>(i), ",");
-    return n + (order.calories_complete ? "" : "+") + " cal";
+    return with_commas(order.calories) + (order.calories_complete ? "" : "+") + " cal";
 }
 
 // Tasks 3.1 and 3.2: lists the candidate orders for a target with each
-// one's price and calories. Budget and calorie limits aren't applied yet
-// (task 3.3), so this shows everything the search will choose from.
+// one's price and calories, ignoring the budget and calorie limits (`solve`
+// applies them), so this shows everything the search could choose from.
 // With case_id set, the target is that case from tests/optimizer_cases.json
 // (task 8.1), and the sample chain is read from data/sample.
-int candidates(const std::string& target_file, const std::string& case_id, std::string folder, long long show,
-               long long limit) {
-    Target target;
+// Reads a target from a file, or with case_id set, from that case in
+// tests/optimizer_cases.json (task 8.1); the sample chain's cases switch
+// `folder` to data/sample. `request` gets the case's request text. Prints
+// the problem and returns false if anything is wrong.
+bool read_target(const std::string& target_file, const std::string& case_id, std::string& folder, Target& target,
+                 std::string& request) {
     const std::string source = case_id.empty() ? target_file : std::string(kCasesFile);
     try {
         std::ifstream in(source);
         if (!in) {
             std::cerr << "error: can't open " << source << " (run this from the project folder)\n";
-            return 2;
+            return false;
         }
         const nlohmann::json j = nlohmann::json::parse(in);
         if (case_id.empty()) {
@@ -131,33 +145,48 @@ int candidates(const std::string& target_file, const std::string& case_id, std::
                 if (c.at("id") == case_id) found = &c;
             if (!found) {
                 std::cerr << "error: no case '" << case_id << "' in " << source << '\n';
-                return 2;
+                return false;
             }
             target = found->at("target").get<Target>();
-            std::cout << "Case " << case_id << ": " << found->value("request", "") << '\n';
+            request = found->value("request", "");
             if (target.chain == std::string("sample_burger")) folder = "data/sample";
         }
     } catch (const std::exception& e) {
         std::cerr << "error: " << source << ": " << e.what() << '\n';
-        return 2;
+        return false;
     }
     if (!target.chain) {
         std::cerr << "error: the target doesn't name a chain\n";
-        return 2;
+        return false;
     }
+    return true;
+}
 
-    const DataFolderReport data = load_data_folder(folder, today_local());
-    const Chain* chain = nullptr;
+// The target's chain from the loaded folder, or nullptr (with a message).
+const Chain* find_chain(const DataFolderReport& data, const Target& target, const std::string& folder) {
     for (const Chain* c : data.loaded_chains())
-        if (c->id == *target.chain) chain = c;
-    if (!chain) {
-        std::cerr << "error: no chain '" << *target.chain << "' loaded from " << folder << '\n';
-        return 2;
-    }
+        if (c->id == *target.chain) return c;
+    std::cerr << "error: no chain '" << *target.chain << "' loaded from " << folder << '\n';
+    return nullptr;
+}
+
+std::string goal_text(const Target& target) {
+    return target.goal == Goal::MostCalories ? "most calories" : "cheapest";
+}
+
+int candidates(const std::string& target_file, const std::string& case_id, std::string folder, long long show,
+               long long limit) {
+    Target target;
+    std::string request;
+    if (!read_target(target_file, case_id, folder, target, request)) return 2;
+    if (!case_id.empty()) std::cout << "Case " << case_id << ": " << request << '\n';
+    const DataFolderReport data = load_data_folder(folder, today_local());
+    const Chain* chain = find_chain(data, target, folder);
+    if (!chain) return 2;
 
     const PurchaseList list = list_purchases(*chain, uses_calories(target));
     std::cout << chain->name << ": " << plural(wanted_units(target), "wanted item") << ", goal "
-              << (target.goal == Goal::MostCalories ? "most calories" : "cheapest") << '\n';
+              << goal_text(target) << '\n';
     if (!list.left_out.empty()) {
         std::cout << "Left out (no calorie data): ";
         for (std::size_t i = 0; i < list.left_out.size(); ++i) std::cout << (i ? ", " : "") << list.left_out[i];
@@ -197,9 +226,70 @@ int candidates(const std::string& target_file, const std::string& case_id, std::
               << result.partial_orders << " orders looked at).\n";
     if (lowest >= 0 && result.status == SearchStatus::Done)
         std::cout << "Lowest total: " << format_money(lowest) << ", " << lowest_text << '\n'
-                  << "(Budget and calorie limits aren't applied yet; that's task 3.3.)\n";
+                  << "(This list ignores budget and calorie limits; `solve` applies them.)\n";
     if (result.status == SearchStatus::Stopped)
-        std::cout << "Budget and calorie limits will narrow this search (tasks 3.3 and 3.4).\n";
+        std::cout << "This list ignores budget and calorie limits; `solve` applies them and searches much less.\n";
+    return 0;
+}
+
+// Task 3.3: the best order for a target, within its budget and calorie
+// limits. --json prints the result in the format of "expected" in
+// tests/optimizer_cases.json, for the Python front end and the optimizer
+// test runner (task 8.2).
+int solve(const std::string& target_file, const std::string& case_id, std::string folder, bool as_json) {
+    Target target;
+    std::string request;
+    if (!read_target(target_file, case_id, folder, target, request)) return 2;
+    const DataFolderReport data = load_data_folder(folder, today_local());
+    const Chain* chain = find_chain(data, target, folder);
+    if (!chain) return 2;
+
+    OptimizeResult result;
+    try {
+        result = optimize(*chain, target);
+    } catch (const std::exception& e) {
+        std::cerr << "error: " << e.what() << '\n';
+        return 2;
+    }
+    if (as_json) {
+        std::cout << result_to_json(result).dump(2) << '\n';
+        return 0;
+    }
+
+    if (!case_id.empty()) std::cout << "Case " << case_id << ": " << request << '\n';
+    std::cout << chain->name << ": " << plural(wanted_units(target), "wanted item") << ", goal " << goal_text(target);
+    if (target.max_price_cents) std::cout << ", budget " << format_money(*target.max_price_cents);
+    if (target.min_calories) std::cout << ", at least " << with_commas(*target.min_calories) << " cal";
+    if (target.max_calories) std::cout << ", at most " << with_commas(*target.max_calories) << " cal";
+    std::cout << "\n\n";
+
+    switch (result.kind) {
+        case ResultKind::TooManyItems:
+            std::cout << "More than " << kItemCap << " items wanted, so the search isn't run.\n";
+            return 0;
+        case ResultKind::NoValidOrder:
+            std::cout << "No order on this menu meets the target.\n";
+            break;
+        case ResultKind::Order: {
+            const PricedOrder& p = result.best->priced;
+            std::cout << "Best order: " << format_money(p.total_cents) << ", " << calories_text(p) << '\n'
+                      << "  " << describe_candidate(result.best->order) << '\n';
+            if (p.savings_cents() > 0)
+                std::cout << "Bought one at a time: " << format_money(p.separately_cents) << " (saves "
+                          << format_money(p.savings_cents()) << ")\n";
+            for (const auto& alt : result.alternatives)
+                std::cout << "Same price: " << describe_candidate(alt.order) << '\n';
+            break;
+        }
+    }
+    if (!result.left_out.empty()) {
+        std::cout << "Left out (no calorie data): ";
+        for (std::size_t i = 0; i < result.left_out.size(); ++i) std::cout << (i ? ", " : "") << result.left_out[i];
+        std::cout << '\n';
+    }
+    std::cout << "\nChecked " << with_commas(result.candidates_checked) << " candidate order"
+              << (result.candidates_checked == 1 ? "" : "s") << " (" << with_commas(result.within_limits)
+              << " within the limits).\n";
     return 0;
 }
 
@@ -239,6 +329,27 @@ int main(int argc, char** argv) {
             return 2;
         }
         return candidates(target_file, case_id, folder, show, limit);
+    }
+    if (args[0] == "solve" && args.size() >= 2) {
+        std::string folder = kDefaultDataFolder, target_file, case_id;
+        bool as_json = false;
+        for (std::size_t i = 1; i < args.size(); ++i) {
+            if (args[i] == "--data" && i + 1 < args.size()) folder = args[++i];
+            else if (args[i] == "--case" && i + 1 < args.size()) case_id = args[++i];
+            else if (args[i] == "--json") as_json = true;
+            else if (i == 1 && args[i].rfind("--", 0) != 0) target_file = args[i];
+            else {
+                std::cerr << "error: unknown option '" << args[i] << "'\n";
+                print_usage(std::cerr);
+                return 2;
+            }
+        }
+        if (target_file.empty() == case_id.empty()) {
+            std::cerr << "error: give a target file or --case <id>\n";
+            print_usage(std::cerr);
+            return 2;
+        }
+        return solve(target_file, case_id, folder, as_json);
     }
     if (args[0] == "check-data") {
         std::string folder = kDefaultDataFolder;

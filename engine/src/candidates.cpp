@@ -256,7 +256,8 @@ SearchStats find_candidates(const Chain& chain, const Target& target, const Purc
     for (const auto& p : purchases.purchases)
         if (!needed_only || coverage.helps(p)) options.push_back(&p);
     stats.things_to_choose_from = static_cast<int>(options.size());
-    const int max_things = needed_only ? std::min(kItemCap, coverage.units()) : kItemCap;
+    const int cap = std::max(0, std::min(hooks.max_things, kItemCap));
+    const int max_things = needed_only ? std::min(cap, coverage.units()) : cap;
 
     std::vector<const Purchase*> order;
     Candidate candidate;

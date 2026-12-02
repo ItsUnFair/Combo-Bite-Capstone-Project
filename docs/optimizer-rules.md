@@ -86,6 +86,37 @@ the goal `most_calories`.
 - No order meets the target: the result is `no_valid_order` (task 3.6 then
   looks for the nearest alternatives).
 
+Equal-price alternatives are orders with the same total (and the same
+calories, for `most_calories`) as the winner. Up to 5 are kept. When two
+orders tie on price *and* number of things, the one found first wins, so
+the answer is always the same for the same menu.
+
+## How the best order is found (task 3.3)
+
+`optimize` in `engine/src/optimizer.cpp` prices each candidate (task 3.2),
+drops it if it's over the budget or outside the calorie range, and keeps the
+best by the rules above. To stay fast, it stops growing an order when:
+
+- it's already **over the budget**;
+- it's already **over the calorie maximum**;
+- for `cheapest`, it already **costs more than the best order found**;
+- for `most_calories`, even filling every remaining place with the
+  highest-calorie thing on the menu **couldn't reach the best order's
+  calories** (or could only match them at a higher price).
+
+Prices and calories never go down when something is added, so none of these
+can skip the best order. Orders are searched smallest first (1 thing, then
+2, and so on), so a good order is usually found early and the cuts start
+working sooner. Task 3.4 will measure the speed and add a way to turn the
+cuts off to compare results.
+
+This was checked by comparing `solve` with a separate brute-force script on
+400 random targets across all five chains: every result matched.
+
+`combobite-engine solve <target file>` (or `solve --case <id>`) prints the
+best order. `--json` prints it in the same shape as `expected` in the test
+cases.
+
 ## How candidate orders are built (task 3.1)
 
 The engine first lists every **thing to order** on the chain: each size of

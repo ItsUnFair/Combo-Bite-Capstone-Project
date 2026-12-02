@@ -139,6 +139,9 @@ struct SearchHooks {
     // skip everything that starts with it. Tasks 3.3 and 3.4 use this to cut
     // the search short (over budget, can't beat the best so far). Optional.
     std::function<bool(const std::vector<const Purchase*>&)> keep_growing;
+    // The most things an order may have (never more than kItemCap). Task
+    // 3.3 searches small orders first by raising this one step at a time.
+    int max_things = kItemCap;
 };
 
 // Builds every candidate order for the target and passes each one to
@@ -146,7 +149,7 @@ struct SearchHooks {
 // with leave_out_no_calories = uses_calories(target).
 //
 // Which orders count as candidates:
-//   - at most kItemCap things, at least one;
+//   - at most hooks.max_things things (kItemCap at most), at least one;
 //   - every wanted unit matched to a different part (Coverage::covers);
 //   - for the goal "cheapest" with no calorie minimum, every thing in the
 //     order is needed: taking any one away breaks the coverage. An extra

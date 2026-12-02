@@ -57,6 +57,14 @@ combobite-engine candidates <target file> [--data <folder>] [--show 10] [--limit
 combobite-engine candidates --case mcd_two_big_mac_meals
 ```
 
+To find the best order for a target, within its budget and calorie limits
+(task 3.3). `--json` prints the result for other programs:
+
+```
+combobite-engine solve <target file> [--data <folder>] [--json]
+combobite-engine solve --case mcd_two_big_mac_meals
+```
+
 `--case` uses a target from the hand-calculated cases in
 `tests/optimizer_cases.json`.
 
