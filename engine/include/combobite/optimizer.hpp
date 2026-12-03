@@ -48,6 +48,7 @@ struct OptimizeResult {
     long long candidates_checked = 0;       // candidate orders priced and checked against the limits
     long long within_limits = 0;            // of those, how many met the budget and calorie limits
     long long partial_orders = 0;           // orders looked at along the way
+    bool gave_up = false;                   // hit OptimizeOptions::max_partial_orders; the answer may not be the best
 
     // The orders above point into this list, so a result can be moved but
     // not copied.
@@ -71,17 +72,40 @@ bool better(const Target& target, const PricedOrder& a, const PricedOrder& b);
 // alternative, whichever has fewer things.
 bool same_price(const Target& target, const PricedOrder& a, const PricedOrder& b);
 
+// How the search runs (task 3.4).
+struct OptimizeOptions {
+    // true: the fast search (see optimize). false: the plain search, which
+    // tries every candidate up to 10 things and only skips orders already
+    // over the budget or calorie maximum (they can never become valid). The
+    // plain search is kept to check the fast one gives the same answers.
+    bool prune = true;
+    // Give up after looking at this many partial orders (0 = never). A
+    // search that gives up sets OptimizeResult::gave_up. The default is a
+    // safety net so no request can run for minutes: every test case and
+    // speed target needs far fewer (the most is about 200,000). The plain
+    // search can take hours on big requests, so comparisons set their own.
+    long long max_partial_orders = 50'000'000;
+};
+
 // Finds the best order for the target. Throws std::invalid_argument when
 // the target names an add-on the chain doesn't have.
 //
-// To keep the search small, it never grows an order that is already over
-// the budget or over the calorie maximum, or that can no longer beat the
-// best order found so far (costs more, or for "most calories" can't reach
-// its calories even if every remaining thing were the highest-calorie one).
+// The fast search (the default) tries the cheapest things first, searches
+// small orders before big ones, and stops growing an order as soon as it
+// can't end up within the limits and at least as good as the best order
+// found so far:
+//   - already over the budget or the calorie maximum;
+//   - "cheapest": what it costs plus the least the rest could cost is more
+//     than the best total (or the budget). The rest has to cover every
+//     wanted item still missing and reach any calorie minimum, and can't do
+//     that for less than the best price per item or per calorie on the menu;
+//   - "most calories": even spending the rest of the budget (and filling the
+//     remaining places) at the menu's best calories per item and per cent,
+//     it couldn't reach the best order's calories (or only at a higher price).
 // Prices and calories never go down as things are added, so none of these
-// cuts can skip the best order. Orders are searched smallest first, so a
-// good order is found early.
-OptimizeResult optimize(const Chain& chain, const Target& target);
+// cuts can skip the best order; the plain search (options.prune = false)
+// and a brute-force script give the same answers.
+OptimizeResult optimize(const Chain& chain, const Target& target, const OptimizeOptions& options = {});
 
 // The result as JSON, in the same shape as "expected" in
 // tests/optimizer_cases.json:

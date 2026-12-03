@@ -14,6 +14,8 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <unordered_map>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -91,6 +93,11 @@ bool uses_calories(const Target& target);
 int wanted_units(const Target& target);
 
 // Matches a target's wanted items to the parts of an order.
+//
+// Which wanted units each part of a thing could fill is worked out once per
+// thing and kept as bits, so the checks the search makes millions of times
+// stay fast (task 3.4). It remembers things by address, so use one Coverage
+// with one PurchaseList, and not from two threads at once.
 class Coverage {
 public:
     // Throws std::invalid_argument when the target names an add-on the
@@ -103,19 +110,44 @@ public:
     bool covers(const std::vector<const Purchase*>& things,
                 std::vector<AddOnPlacement>* add_ons = nullptr) const;
 
+    // The most wanted units the order can cover at once, each by a
+    // different part (0 to units()).
+    int matched_units(const std::vector<const Purchase*>& things) const;
+
     // Does at least one part of this thing fit at least one wanted unit?
     bool helps(const Purchase& purchase) const;
+
+    // How many of this thing's parts fit at least one wanted unit: the most
+    // wanted units it could ever cover.
+    int fitting_parts(const Purchase& purchase) const;
+
+    // For each part of the thing, which wanted units it fits (bit w set =
+    // fits wanted unit w).
+    std::vector<std::uint32_t> part_fits(const Purchase& purchase) const { return masks(purchase); }
 
     int units() const { return static_cast<int>(wanted_.size()); }
 
 private:
     bool fits(int wanted, const Part& part) const;
+    // Bit w of masks(p)[i] is set when part i of p fits wanted unit w.
+    const std::vector<std::uint32_t>& masks(const Purchase& purchase) const;
+    // Matches as many wanted units as possible; returns how many. Leaves the
+    // match in taken_by_ (part -> wanted unit, or -1).
+    int match(const std::vector<const Purchase*>& things, bool stop_at_first_miss) const;
+    bool place(int wanted) const;
 
     struct Wanted {
         WantedItem item;  // a copy, so the target can be a temporary
         std::vector<const AddOn*> add_ons;
     };
     std::vector<Wanted> wanted_;
+
+    mutable std::unordered_map<const Purchase*, std::vector<std::uint32_t>> masks_;
+    // Scratch space for match().
+    mutable std::vector<std::uint32_t> part_masks_;
+    mutable std::vector<std::pair<int, int>> part_refs_;  // (thing, part)
+    mutable std::vector<int> taken_by_;
+    mutable std::vector<char> seen_;
 };
 
 enum class SearchStatus {
@@ -139,6 +171,11 @@ struct SearchHooks {
     // skip everything that starts with it. Tasks 3.3 and 3.4 use this to cut
     // the search short (over budget, can't beat the best so far). Optional.
     std::function<bool(const std::vector<const Purchase*>&)> keep_growing;
+    // Called when keep_growing turns an order down. Return true to also skip
+    // every later thing at this step: when things are tried cheapest first
+    // and this one already costs too much, so does everything after it
+    // (task 3.4). Optional.
+    std::function<bool(const std::vector<const Purchase*>&)> skip_rest;
     // The most things an order may have (never more than kItemCap). Task
     // 3.3 searches small orders first by raising this one step at a time.
     int max_things = kItemCap;

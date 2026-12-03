@@ -185,52 +185,81 @@ bool Coverage::fits(int wanted, const Part& part) const {
     return true;
 }
 
-bool Coverage::helps(const Purchase& purchase) const {
-    for (const auto& part : purchase.parts)
+const std::vector<std::uint32_t>& Coverage::masks(const Purchase& purchase) const {
+    auto found = masks_.find(&purchase);
+    if (found != masks_.end()) return found->second;
+    std::vector<std::uint32_t> list;
+    for (const auto& part : purchase.parts) {
+        std::uint32_t bits = 0;
         for (int w = 0; w < units(); ++w)
-            if (fits(w, part)) return true;
+            if (fits(w, part)) bits |= std::uint32_t{1} << w;
+        list.push_back(bits);
+    }
+    return masks_.emplace(&purchase, std::move(list)).first->second;
+}
+
+bool Coverage::helps(const Purchase& purchase) const { return fitting_parts(purchase) > 0; }
+
+int Coverage::fitting_parts(const Purchase& purchase) const {
+    int count = 0;
+    for (std::uint32_t bits : masks(purchase))
+        if (bits) ++count;
+    return count;
+}
+
+// A standard matching: each wanted unit takes a free part it fits, or moves
+// an earlier unit to another part that one fits.
+bool Coverage::place(int wanted) const {
+    const std::uint32_t bit = std::uint32_t{1} << wanted;
+    for (std::size_t p = 0; p < part_masks_.size(); ++p) {
+        if (!(part_masks_[p] & bit) || seen_[p]) continue;
+        seen_[p] = 1;
+        if (taken_by_[p] < 0 || place(taken_by_[p])) {
+            taken_by_[p] = wanted;
+            return true;
+        }
+    }
     return false;
 }
 
-bool Coverage::covers(const std::vector<const Purchase*>& things, std::vector<AddOnPlacement>* add_ons) const {
-    struct PartRef { int thing, part; const Part* p; };
-    std::vector<PartRef> parts;
-    for (std::size_t t = 0; t < things.size(); ++t)
-        for (std::size_t p = 0; p < things[t]->parts.size(); ++p)
-            parts.push_back({static_cast<int>(t), static_cast<int>(p), &things[t]->parts[p]});
-    if (parts.size() < wanted_.size()) return false;
-
-    // Which parts each wanted unit fits, then a standard matching: each unit
-    // takes a free part, or moves an earlier unit to another part it fits.
-    std::vector<std::vector<int>> options(wanted_.size());
-    for (std::size_t w = 0; w < wanted_.size(); ++w) {
-        for (std::size_t p = 0; p < parts.size(); ++p)
-            if (fits(static_cast<int>(w), *parts[p].p)) options[w].push_back(static_cast<int>(p));
-        if (options[w].empty()) return false;
-    }
-    std::vector<int> taken_by(parts.size(), -1);
-    std::function<bool(int, std::vector<char>&)> place = [&](int w, std::vector<char>& seen) {
-        for (int p : options[static_cast<std::size_t>(w)]) {
-            if (seen[static_cast<std::size_t>(p)]) continue;
-            seen[static_cast<std::size_t>(p)] = 1;
-            if (taken_by[static_cast<std::size_t>(p)] < 0 || place(taken_by[static_cast<std::size_t>(p)], seen)) {
-                taken_by[static_cast<std::size_t>(p)] = w;
-                return true;
-            }
+int Coverage::match(const std::vector<const Purchase*>& things, bool stop_at_first_miss) const {
+    part_masks_.clear();
+    part_refs_.clear();
+    std::uint32_t reachable = 0;  // wanted units some part fits
+    for (std::size_t t = 0; t < things.size(); ++t) {
+        const auto& list = masks(*things[t]);
+        for (std::size_t p = 0; p < list.size(); ++p) {
+            if (!list[p]) continue;  // fits nothing wanted
+            part_masks_.push_back(list[p]);
+            part_refs_.emplace_back(static_cast<int>(t), static_cast<int>(p));
+            reachable |= list[p];
         }
-        return false;
-    };
-    for (std::size_t w = 0; w < wanted_.size(); ++w) {
-        std::vector<char> seen(parts.size(), 0);
-        if (!place(static_cast<int>(w), seen)) return false;
     }
+    taken_by_.assign(part_masks_.size(), -1);
+    seen_.resize(part_masks_.size());
+    int matched = 0;
+    for (int w = 0; w < units(); ++w) {
+        bool placed = false;
+        if (reachable & (std::uint32_t{1} << w)) {
+            std::fill(seen_.begin(), seen_.end(), 0);
+            placed = place(w);
+        }
+        if (placed) ++matched;
+        else if (stop_at_first_miss) return matched;
+    }
+    return matched;
+}
 
+int Coverage::matched_units(const std::vector<const Purchase*>& things) const { return match(things, false); }
+
+bool Coverage::covers(const std::vector<const Purchase*>& things, std::vector<AddOnPlacement>* add_ons) const {
+    if (match(things, true) < units()) return false;
     if (add_ons) {
         add_ons->clear();
-        for (std::size_t p = 0; p < parts.size(); ++p) {
-            if (taken_by[p] < 0) continue;
-            for (const AddOn* add_on : wanted_[static_cast<std::size_t>(taken_by[p])].add_ons)
-                add_ons->push_back({parts[p].thing, parts[p].part, add_on});
+        for (std::size_t p = 0; p < part_masks_.size(); ++p) {
+            if (taken_by_[p] < 0) continue;
+            for (const AddOn* add_on : wanted_[static_cast<std::size_t>(taken_by_[p])].add_ons)
+                add_ons->push_back({part_refs_[p].first, part_refs_[p].second, add_on});
         }
     }
     return true;
@@ -280,17 +309,21 @@ SearchStats find_candidates(const Chain& chain, const Target& target, const Purc
         for (std::size_t k = start; k < options.size() && !stop; ++k) {
             order.push_back(options[k]);
             ++stats.partial_orders;
-            if (!hooks.keep_growing || hooks.keep_growing(order)) {
-                const bool covered = coverage.covers(order, &candidate.add_ons);
-                if (covered && (!needed_only || every_thing_needed())) {
-                    candidate.things = order;
-                    ++stats.candidates;
-                    if (hooks.visit && !hooks.visit(candidate)) stop = true;
-                }
-                // In "needed only" mode, adding to an order that already
-                // covers everything would make that thing unneeded.
-                if (!stop && static_cast<int>(order.size()) < max_things && !(needed_only && covered)) grow(k);
+            if (hooks.keep_growing && !hooks.keep_growing(order)) {
+                const bool rest_too = hooks.skip_rest && hooks.skip_rest(order);
+                order.pop_back();
+                if (rest_too) break;
+                continue;
             }
+            const bool covered = coverage.covers(order, &candidate.add_ons);
+            if (covered && (!needed_only || every_thing_needed())) {
+                candidate.things = order;
+                ++stats.candidates;
+                if (hooks.visit && !hooks.visit(candidate)) stop = true;
+            }
+            // In "needed only" mode, adding to an order that already covers
+            // everything would make that thing unneeded.
+            if (!stop && static_cast<int>(order.size()) < max_things && !(needed_only && covered)) grow(k);
             order.pop_back();
         }
     };

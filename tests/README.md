@@ -4,6 +4,9 @@ Shared test files that both the C++ engine and the Python front end use:
 
 - `target_examples.json`: valid and invalid targets for the target format (task 2.1)
 - `parser_samples.json`: sample requests and the target each should produce (task 9.1)
+- `speed_targets.json`: big requests with no hand answer, for the speed check
+  (task 3.4, `combobite-engine speed-check`). The fast search must finish each
+  within `max_seconds` and agree with the plain search wherever that finishes
 - `optimizer_cases.json`: hand-calculated optimizer test cases (task 8.1). The rules
   they follow are in [`docs/optimizer-rules.md`](../docs/optimizer-rules.md);
   `frontend/tests/test_optimizer_cases.py` re-adds every expected order from

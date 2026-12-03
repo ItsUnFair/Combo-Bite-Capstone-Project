@@ -1,0 +1,168 @@
+{
+  "about": "Big requests for the speed check (task 3.4). Unlike tests/optimizer_cases.json these have no hand-calculated answers: `combobite-engine speed-check` times the fast search on each one, and checks it gives the same answer as the plain search (no shortcuts) wherever the plain search finishes. Each must finish within max_seconds.",
+  "data_folders": ["data/chains"],
+  "max_seconds": 5,
+  "targets": [
+    {
+      "id": "family_order",
+      "request": "McDonald's: 4 burgers, 3 sides and 3 drinks",
+      "target": {
+        "format_version": 1,
+        "chain": "mcdonalds",
+        "goal": "cheapest",
+        "max_price_cents": null,
+        "min_calories": null,
+        "max_calories": null,
+        "items": [
+          {"category": "burger", "quantity": 4, "size": null, "add_ons": []},
+          {"category": "side", "quantity": 3, "size": null, "add_ons": []},
+          {"category": "drink", "quantity": 3, "size": null, "add_ons": []}
+        ],
+        "unsupported": []
+      }
+    },
+    {
+      "id": "family_order_4000_calories",
+      "request": "McDonald's: 3 burgers and 3 drinks, at least 4,000 calories",
+      "target": {
+        "format_version": 1,
+        "chain": "mcdonalds",
+        "goal": "cheapest",
+        "max_price_cents": null,
+        "min_calories": 4000,
+        "max_calories": null,
+        "items": [
+          {"category": "burger", "quantity": 3, "size": null, "add_ons": []},
+          {"category": "drink", "quantity": 3, "size": null, "add_ons": []}
+        ],
+        "unsupported": []
+      }
+    },
+    {
+      "id": "mcd_3000_calories",
+      "request": "McDonald's: cheapest way to 3,000 calories",
+      "target": {
+        "format_version": 1,
+        "chain": "mcdonalds",
+        "goal": "cheapest",
+        "max_price_cents": null,
+        "min_calories": 3000,
+        "max_calories": null,
+        "items": [],
+        "unsupported": []
+      }
+    },
+    {
+      "id": "mcd_5000_calories",
+      "request": "McDonald's: cheapest way to 5,000 calories",
+      "target": {
+        "format_version": 1,
+        "chain": "mcdonalds",
+        "goal": "cheapest",
+        "max_price_cents": null,
+        "min_calories": 5000,
+        "max_calories": null,
+        "items": [],
+        "unsupported": []
+      }
+    },
+    {
+      "id": "mcd_most_calories_20",
+      "request": "McDonald's: most calories for $20",
+      "target": {
+        "format_version": 1,
+        "chain": "mcdonalds",
+        "goal": "most_calories",
+        "max_price_cents": 2000,
+        "min_calories": null,
+        "max_calories": null,
+        "items": [],
+        "unsupported": []
+      }
+    },
+    {
+      "id": "mcd_most_calories_40",
+      "request": "McDonald's: most calories for $40",
+      "target": {
+        "format_version": 1,
+        "chain": "mcdonalds",
+        "goal": "most_calories",
+        "max_price_cents": 4000,
+        "min_calories": null,
+        "max_calories": null,
+        "items": [],
+        "unsupported": []
+      }
+    },
+    {
+      "id": "mcd_most_calories_no_budget",
+      "request": "McDonald's: most calories, no budget",
+      "target": {
+        "format_version": 1,
+        "chain": "mcdonalds",
+        "goal": "most_calories",
+        "max_price_cents": null,
+        "min_calories": null,
+        "max_calories": null,
+        "items": [],
+        "unsupported": []
+      }
+    },
+    {
+      "id": "bk_most_calories_25",
+      "request": "Burger King: most calories for $25",
+      "target": {
+        "format_version": 1,
+        "chain": "burger_king",
+        "goal": "most_calories",
+        "max_price_cents": 2500,
+        "min_calories": null,
+        "max_calories": null,
+        "items": [],
+        "unsupported": []
+      }
+    },
+    {
+      "id": "wendys_most_calories_30",
+      "request": "Wendy's: most calories for $30",
+      "target": {
+        "format_version": 1,
+        "chain": "wendys",
+        "goal": "most_calories",
+        "max_price_cents": 3000,
+        "min_calories": null,
+        "max_calories": null,
+        "items": [],
+        "unsupported": []
+      }
+    },
+    {
+      "id": "wendys_3500_calories_under_30",
+      "request": "Wendy's: at least 3,500 calories for $30 or less",
+      "target": {
+        "format_version": 1,
+        "chain": "wendys",
+        "goal": "cheapest",
+        "max_price_cents": 3000,
+        "min_calories": 3500,
+        "max_calories": null,
+        "items": [],
+        "unsupported": []
+      }
+    },
+    {
+      "id": "tb_most_calories_30",
+      "request": "Taco Bell: most calories for $30",
+      "target": {
+        "format_version": 1,
+        "chain": "taco_bell",
+        "goal": "most_calories",
+        "max_price_cents": 3000,
+        "min_calories": null,
+        "max_calories": null,
+        "items": [],
+        "unsupported": []
+      }
+    }
+  ]
+}

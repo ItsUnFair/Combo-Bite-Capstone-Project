@@ -5,14 +5,17 @@
 //   combobite-engine summary <chain file>
 //   combobite-engine candidates <target file> [--data <folder>] [--show N] [--limit N]
 //   combobite-engine candidates --case <id> [--show N] [--limit N]
-//   combobite-engine solve <target file> [--data <folder>] [--json]
-//   combobite-engine solve --case <id> [--json]
+//   combobite-engine solve <target file> [--data <folder>] [--json] [--no-pruning] [--limit N]
+//   combobite-engine solve --case <id> [--json] [--no-pruning] [--limit N]
+//   combobite-engine speed-check [--cases <file>] [--targets <file>] [--plain-limit N]
 //   combobite-engine test-optimizer [--cases <file>] [--case <id>]
 //
 // The Python front end runs `combobite --check-data`, which calls check-data,
 // and `combobite --test-optimizer`, which calls test-optimizer.
 // The front end will run `solve --json` to search (tasks 7.x and 4.3).
+#include <algorithm>
 #include <fstream>
+#include <map>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -21,6 +24,7 @@
 #include "combobite/case_runner.hpp"
 #include "combobite/optimizer.hpp"
 #include "combobite/pricing.hpp"
+#include "combobite/speed_check.hpp"
 #include "combobite/checks.hpp"
 #include "combobite/dates.hpp"
 #include "combobite/loader.hpp"
@@ -39,8 +43,9 @@ void print_usage(std::ostream& out) {
            "  combobite-engine summary <chain file>\n"
            "  combobite-engine candidates <target file> [--data <folder>] [--show N] [--limit N]\n"
            "  combobite-engine candidates --case <id> [--show N] [--limit N]\n"
-           "  combobite-engine solve <target file> [--data <folder>] [--json]\n"
-           "  combobite-engine solve --case <id> [--json]\n"
+           "  combobite-engine solve <target file> [--data <folder>] [--json] [--no-pruning] [--limit N]\n"
+           "  combobite-engine solve --case <id> [--json] [--no-pruning] [--limit N]\n"
+           "  combobite-engine speed-check [--cases <file>] [--targets <file>] [--plain-limit N]\n"
            "  combobite-engine test-optimizer [--cases <file>] [--case <id>]\n";
 }
 
@@ -240,7 +245,10 @@ int candidates(const std::string& target_file, const std::string& case_id, std::
 // limits. --json prints the result in the format of "expected" in
 // tests/optimizer_cases.json, for the Python front end and the optimizer
 // test runner (task 8.2).
-int solve(const std::string& target_file, const std::string& case_id, std::string folder, bool as_json) {
+// --no-pruning runs the plain search with no shortcuts (task 3.4), to
+// compare; --limit stops a search after that many partial orders.
+int solve(const std::string& target_file, const std::string& case_id, std::string folder, bool as_json,
+          const OptimizeOptions& options) {
     Target target;
     std::string request;
     if (!read_target(target_file, case_id, folder, target, request)) return 2;
@@ -250,7 +258,7 @@ int solve(const std::string& target_file, const std::string& case_id, std::strin
 
     OptimizeResult result;
     try {
-        result = optimize(*chain, target);
+        result = optimize(*chain, target, options);
     } catch (const std::exception& e) {
         std::cerr << "error: " << e.what() << '\n';
         return 2;
@@ -291,7 +299,12 @@ int solve(const std::string& target_file, const std::string& case_id, std::strin
         for (std::size_t i = 0; i < result.left_out.size(); ++i) std::cout << (i ? ", " : "") << result.left_out[i];
         std::cout << '\n';
     }
-    std::cout << "\nChecked " << with_commas(result.candidates_checked) << " candidate order"
+    if (result.gave_up)
+        std::cout << "\nThe search stopped at the --limit of " << with_commas(options.max_partial_orders)
+                  << " orders, so this may not be the best order.\n";
+    std::cout << "\n" << (options.prune ? "Fast" : "Plain") << " search: looked at "
+              << with_commas(result.partial_orders) << " orders along the way.\n";
+    std::cout << "Checked " << with_commas(result.candidates_checked) << " candidate order"
               << (result.candidates_checked == 1 ? "" : "s") << " (" << with_commas(result.within_limits)
               << " within the limits).\n";
     return 0;
@@ -324,6 +337,37 @@ int test_optimizer(const std::string& cases_file, const std::string& only_id) {
     }
     print_case_report(std::cout, summary);
     return summary.exit_code();
+}
+
+// True for a whole number like "5000000".
+bool is_count(const std::string& text) {
+    return !text.empty() && text.size() < 16 &&
+           std::all_of(text.begin(), text.end(), [](char c) { return c >= '0' && c <= '9'; });
+}
+
+// Task 3.4: times the fast search on the hand-calculated cases and the big
+// requests in tests/speed_targets.json, and checks the plain search (no
+// shortcuts) gives the same answers. Exit codes: 0 = all the same and fast
+// enough, 1 = a difference, a request over its time limit, or one that
+// couldn't run, 2 = couldn't start.
+int speed_check(const std::vector<std::string>& files, long long plain_limit) {
+    std::map<std::string, Chain> chains;
+    std::vector<SpeedRequest> requests;
+    try {
+        for (const auto& file : files) {
+            auto more = load_speed_requests(file, ".", today_local(), chains);
+            requests.insert(requests.end(), more.begin(), more.end());
+        }
+    } catch (const std::exception& e) {
+        std::cerr << "error: " << e.what() << " (run this from the project folder)\n";
+        return 2;
+    }
+    std::cout << "Speed check: " << requests.size() << " requests from ";
+    for (std::size_t i = 0; i < files.size(); ++i) std::cout << (i ? " and " : "") << files[i];
+    std::cout << "\n\n";
+    const SpeedReport report = run_speed_check(requests, chains, plain_limit);
+    print_speed_report(std::cout, report);
+    return report.exit_code();
 }
 }  // namespace
 
@@ -365,10 +409,14 @@ int main(int argc, char** argv) {
     if (args[0] == "solve" && args.size() >= 2) {
         std::string folder = kDefaultDataFolder, target_file, case_id;
         bool as_json = false;
+        OptimizeOptions options;
         for (std::size_t i = 1; i < args.size(); ++i) {
             if (args[i] == "--data" && i + 1 < args.size()) folder = args[++i];
             else if (args[i] == "--case" && i + 1 < args.size()) case_id = args[++i];
             else if (args[i] == "--json") as_json = true;
+            else if (args[i] == "--no-pruning") options.prune = false;
+            else if (args[i] == "--limit" && i + 1 < args.size() && is_count(args[i + 1]))
+                options.max_partial_orders = std::stoll(args[++i]);
             else if (i == 1 && args[i].rfind("--", 0) != 0) target_file = args[i];
             else {
                 std::cerr << "error: unknown option '" << args[i] << "'\n";
@@ -381,7 +429,23 @@ int main(int argc, char** argv) {
             print_usage(std::cerr);
             return 2;
         }
-        return solve(target_file, case_id, folder, as_json);
+        return solve(target_file, case_id, folder, as_json, options);
+    }
+    if (args[0] == "speed-check") {
+        std::vector<std::string> files;
+        long long plain_limit = 5'000'000;
+        for (std::size_t i = 1; i < args.size(); ++i) {
+            if ((args[i] == "--cases" || args[i] == "--targets") && i + 1 < args.size()) files.push_back(args[++i]);
+            else if (args[i] == "--plain-limit" && i + 1 < args.size() && is_count(args[i + 1]))
+                plain_limit = std::stoll(args[++i]);
+            else {
+                std::cerr << "error: unknown option or bad number near '" << args[i] << "'\n";
+                print_usage(std::cerr);
+                return 2;
+            }
+        }
+        if (files.empty()) files = {kCasesFile, "tests/speed_targets.json"};
+        return speed_check(files, plain_limit);
     }
     if (args[0] == "test-optimizer") {
         std::string cases_file = kCasesFile, only_id;

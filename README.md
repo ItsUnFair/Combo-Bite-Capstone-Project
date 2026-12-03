@@ -68,6 +68,14 @@ combobite-engine solve --case mcd_two_big_mac_meals
 `--case` uses a target from the hand-calculated cases in
 `tests/optimizer_cases.json`.
 
+To check the search's shortcuts (task 3.4): `solve ... --no-pruning` runs the
+plain search without them, and `speed-check` times both on every case and
+on the big requests in `tests/speed_targets.json` and checks they agree:
+
+```
+combobite-engine speed-check
+```
+
 **Visual Studio 2022:** choose *File → Open → Folder* and pick the project
 folder. Visual Studio reads `CMakePresets.json` on its own; pick the
 `default` preset and build. Install the "Desktop development with C++"

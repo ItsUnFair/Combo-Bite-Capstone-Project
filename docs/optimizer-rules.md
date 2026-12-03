@@ -91,27 +91,87 @@ calories, for `most_calories`) as the winner. Up to 5 are kept. When two
 orders tie on price *and* number of things, the one found first wins, so
 the answer is always the same for the same menu.
 
-## How the best order is found (task 3.3)
+## How the best order is found (tasks 3.3 and 3.4)
 
 `optimize` in `engine/src/optimizer.cpp` prices each candidate (task 3.2),
 drops it if it's over the budget or outside the calorie range, and keeps the
-best by the rules above. To stay fast, it stops growing an order when:
+best by the rules above.
 
-- it's already **over the budget**;
-- it's already **over the calorie maximum**;
-- for `cheapest`, it already **costs more than the best order found**;
-- for `most_calories`, even filling every remaining place with the
-  highest-calorie thing on the menu **couldn't reach the best order's
-  calories** (or could only match them at a higher price).
+### Shortcuts (task 3.4)
 
-Prices and calories never go down when something is added, so none of these
-can skip the best order. Orders are searched smallest first (1 thing, then
-2, and so on), so a good order is usually found early and the cuts start
-working sooner. Task 3.4 will measure the speed and add a way to turn the
-cuts off to compare results.
+Trying every candidate takes minutes or hours on big requests, so the
+search stops growing an order as soon as nothing that starts with it can be
+within the limits and at least as good as the best order found so far:
 
-This was checked by comparing `solve` with a separate brute-force script on
-400 random targets across all five chains: every result matched.
+- **Over a limit:** it's already over the budget or the calorie maximum.
+- **Can't be cheaper (`cheapest`):** what it costs, plus the least the rest
+  could cost, is more than the best order's total or the budget. The rest has
+  to cover every wanted item still missing, and can't do that for less than
+  the menu's lowest price per wanted item (for example $5.00 for 3 items in
+  the $5 Meal Deal). It also has to reach any calorie minimum, and can't do
+  that for less than the menu's lowest price per calorie.
+- **Can't reach the calorie minimum:** even if every remaining place held
+  the highest-calorie thing on the menu.
+- **Can't get more calories (`most_calories`):** even spending the rest of
+  the budget at the menu's best calories per cent, and filling every
+  remaining place with its highest-calorie thing, it couldn't reach the best
+  order's calories (or could only match them at a higher price).
+- **Covers nothing new:** in a `cheapest` order with no calorie minimum,
+  every thing must be needed. A thing that covers no wanted item the order
+  didn't already cover never will as more is added, so it's dropped.
+
+It also does less work in the first place:
+
+- **Impossible requests stop at once.** If a wanted item matches nothing on
+  the menu (for example, its only match was left out for having no calorie
+  data), there's no valid order.
+- **Interchangeable things are tried once.** Things with the same price, the
+  same calories (when calories matter) and parts that fill exactly the same
+  wanted items can always be swapped, so only the first is kept. For "a
+  burger, a side and a drink", the $5 Meal Deal with each drink is one thing,
+  not eight.
+- **Cheapest things first**, so once one thing at a step costs too much,
+  everything after it does too and is skipped.
+- **Small orders first** (1 thing, then 2, and so on), so a good order is
+  found early and the cuts start working sooner.
+- **Fast coverage checks.** Which wanted items each part of each thing could
+  fill is worked out once and kept as bits.
+
+None of these can skip the best order: prices and calories never go down
+when something is added, and every estimate of "the least the rest could
+cost" or "the most it could add" is one the real rest can't beat. As a
+safety net, the search stops after 50 million partial orders and says the
+answer may not be the best; no request in the tests needs more than about
+200,000.
+
+### Checking the shortcuts
+
+- `combobite-engine solve ... --no-pruning` runs the **plain search** with
+  none of the shortcuts above, except skipping orders already over the
+  budget or calorie maximum (without that, a budget-only request never
+  ends).
+- `combobite-engine speed-check` runs every hand-calculated case and every
+  big request in `tests/speed_targets.json` both ways, prints the time and
+  the number of orders each looked at, and checks the answers are the same
+  wherever the plain search finishes. Each big request must take the fast
+  search under 5 seconds.
+- The `optimizer` C++ test does the same on every case and on 150 random
+  requests across all five chains.
+- A brute-force script (outside the project) agreed with the fast search on
+  800 random requests, 400 before and 400 after the task 3.4 shortcuts.
+
+Measured on the big requests in `tests/speed_targets.json` (Debug build):
+
+| Request | Before 3.4 | After 3.4 |
+|---|---|---|
+| McDonald's: 4 burgers, 3 sides and 3 drinks | 13 s | 0.03 s |
+| McDonald's: 3 burgers and 3 drinks, at least 4,000 calories | 24 s | 0.01 s |
+| McDonald's: cheapest way to 5,000 calories | 95 s | 0.01 s |
+| McDonald's: most calories for $40 | over 5 minutes | 0.14 s |
+| Wendy's: most calories for $30 | 112 s | 0.03 s |
+| Wendy's: at least 3,500 calories for $30 or less | 18 s | 0.02 s |
+
+Every answer is the same before and after.
 
 `combobite-engine solve <target file>` (or `solve --case <id>`) prints the
 best order. `--json` prints it in the same shape as `expected` in the test

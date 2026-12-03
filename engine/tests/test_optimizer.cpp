@@ -1,4 +1,7 @@
 // Task 3.3 tests: budget and calorie limits, and choosing the best order.
+// Task 3.4 tests: the fast search agrees with the plain search (no
+// shortcuts) on every case and on 150 random requests, and stays fast on the
+// big requests in tests/speed_targets.json.
 //
 // Expected answers for the sample chain were worked out by hand and checked
 // with a separate brute-force script that tries every order. The last test
@@ -6,7 +9,9 @@
 // through the full optimizer.
 //
 // Usage: optimizer_tests <project folder>
+#include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -139,6 +144,25 @@ void test_fewer_things_wins(const fs::path& project) {
     check(singles_listed, "tie: the three singles are kept as an equal-price alternative");
 }
 
+void test_impossible_requests(const fs::path& project) {
+    // A Double Stack (no calorie data) with a calorie minimum: it's left
+    // out, so nothing can work. This used to search for minutes.
+    const OptimizerCases cases = load_optimizer_cases(project);
+    json t = target_json("wendys", {wanted("double_stack"), wanted("jr_cheeseburger")});
+    t["min_calories"] = 2126;
+    const auto start = std::chrono::steady_clock::now();
+    const OptimizeResult r = optimize(cases.chains.at("wendys"), make_target(t));
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    check(r.kind == ResultKind::NoValidOrder && !r.gave_up, "an item that was left out: no valid order");
+    check(seconds < 1, "and it's known at once");
+
+    // Far more calories than 10 things can hold: no valid order, quickly.
+    json huge = target_json("taco_bell", {wanted("bean_burrito")});
+    huge["min_calories"] = 100000;
+    check(optimize(cases.chains.at("taco_bell"), make_target(huge)).kind == ResultKind::NoValidOrder,
+          "100,000 calories: no valid order");
+}
+
 void test_refusals(const Chain& sample) {
     check(optimize(sample, make_target(target_json("sample_burger", {wanted("cheeseburger", 11)}))).kind ==
               ResultKind::TooManyItems,
@@ -149,6 +173,139 @@ void test_refusals(const Chain& sample) {
     check(r.kind == ResultKind::NoValidOrder && r.left_out.size() == 1, "cookie with a calorie limit: none, cookie left out");
     const json j = result_to_json(r);
     check(j["result"] == "no_valid_order" && !j.contains("order"), "JSON for no valid order");
+}
+
+// Task 3.4: the plain search (no shortcuts) gives the same answers.
+bool same_answer(const Target& target, const OptimizeResult& a, const OptimizeResult& b) {
+    if (a.kind != b.kind) return false;
+    if (a.kind != ResultKind::Order) return true;
+    if (a.best->priced.total_cents != b.best->priced.total_cents) return false;
+    return target.goal != Goal::MostCalories || a.best->priced.calories == b.best->priced.calories;
+}
+
+void test_plain_search_agrees(const fs::path& project) {
+    const OptimizerCases cases = load_optimizer_cases(project);
+    OptimizeOptions plain;
+    plain.prune = false;
+    plain.max_partial_orders = 300'000;
+    int compared = 0;
+    for (const auto& c : cases.doc.at("cases")) {
+        const Target target = make_target(c.at("target"));
+        const Chain& chain = cases.chains.at(*target.chain);
+        const OptimizeResult fast = optimize(chain, target);
+        const OptimizeResult slow = optimize(chain, target, plain);
+        check(!fast.gave_up, c.at("id").get<std::string>() + ": the fast search never gives up on its own");
+        if (slow.gave_up) continue;
+        ++compared;
+        check(same_answer(target, fast, slow), c.at("id").get<std::string>() + ": fast and plain searches agree");
+        check(fast.partial_orders <= slow.partial_orders,
+              c.at("id").get<std::string>() + ": the fast search looks at no more orders than the plain one");
+    }
+    check(compared >= 35, "the plain search finished most cases (" + std::to_string(compared) + ")");
+
+    // A limit stops the search and says so.
+    OptimizeOptions tiny;
+    tiny.max_partial_orders = 10;
+    const Target big = make_target(cases.doc.at("cases")[20].at("target"));
+    const OptimizeResult stopped = optimize(cases.chains.at(*big.chain), big, tiny);
+    // After giving up it backs out of each step it was in, one more look per step.
+    check(stopped.gave_up && stopped.partial_orders <= 10 + kItemCap + 1, "a search stops at its limit and says it gave up");
+    check(result_to_json(stopped).value("gave_up", false), "and the JSON says so too");
+}
+
+// A small, fixed random number source, so every computer makes the same
+// requests (the standard library's distributions can differ by compiler).
+struct Random {
+    std::uint64_t state;
+    std::uint64_t next() {
+        state += 0x9E3779B97F4A7C15ull;
+        std::uint64_t z = state;
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+        return z ^ (z >> 31);
+    }
+    int below(int n) { return static_cast<int>(next() % static_cast<std::uint64_t>(n)); }
+    bool chance(int percent) { return below(100) < percent; }
+};
+
+// 150 random requests across every chain: the fast search must agree with
+// the plain one wherever the plain one finishes.
+void test_random_requests(const fs::path& project) {
+    const OptimizerCases cases = load_optimizer_cases(project);
+    std::vector<const Chain*> chains;
+    for (const auto& [id, chain] : cases.chains) chains.push_back(&chain);
+    Random random{20261202};
+    OptimizeOptions plain;
+    plain.prune = false;
+    plain.max_partial_orders = 50'000;
+    int compared = 0, orders = 0;
+    for (int n = 0; n < 150; ++n) {
+        const Chain& chain = *chains[static_cast<std::size_t>(random.below(static_cast<int>(chains.size())))];
+        json t = target_json(chain.id, {});
+        if (random.chance(20)) {
+            t["goal"] = "most_calories";
+            t["max_price_cents"] = 150 + random.below(1500);
+        } else {
+            for (int w = 0, count = 1 + random.below(4); w < count; ++w) {
+                const Item& item = chain.items[static_cast<std::size_t>(random.below(static_cast<int>(chain.items.size())))];
+                json want = {{"quantity", random.chance(25) ? 2 : 1}, {"size", nullptr}, {"add_ons", json::array()}};
+                if (random.chance(30)) {
+                    want["category"] = item.category;
+                } else {
+                    want["item"] = item.id;
+                    if (item.sizes.size() > 1 && random.chance(60))
+                        want["size"] = item.sizes[static_cast<std::size_t>(random.below(static_cast<int>(item.sizes.size())))].size;
+                    for (const auto& add_on : chain.add_ons)
+                        if (std::count(add_on.applies_to_categories.begin(), add_on.applies_to_categories.end(),
+                                       item.category) && random.chance(30)) {
+                            want["add_ons"].push_back(add_on.id);
+                            break;
+                        }
+                }
+                t["items"].push_back(want);
+            }
+            const int limits = random.below(10);
+            if (limits < 3) t["max_price_cents"] = 300 + random.below(2500);
+            else if (limits < 5) t["min_calories"] = 400 + random.below(2000);
+            else if (limits < 6) t["max_calories"] = 400 + random.below(2000);
+            else if (limits < 7) {
+                t["max_price_cents"] = 500 + random.below(2500);
+                t["min_calories"] = 400 + random.below(1800);
+            }
+        }
+        const Target target = make_target(t);
+        const OptimizeResult fast = optimize(chain, target);
+        const OptimizeResult slow = optimize(chain, target, plain);
+        if (slow.gave_up) continue;
+        ++compared;
+        if (fast.kind == ResultKind::Order) ++orders;
+        check(same_answer(target, fast, slow), "random request " + std::to_string(n) + ": " + t.dump());
+    }
+    check(compared >= 100 && orders >= 50, "enough random requests compared (" + std::to_string(compared) + ", " +
+                                               std::to_string(orders) + " with an order)");
+    std::cout << "random requests: " << compared << " of 150 compared with the plain search (" << orders
+              << " had an order), all the same\n";
+}
+
+// The big requests in tests/speed_targets.json stay fast.
+void test_speed_targets(const fs::path& project) {
+    std::ifstream in(project / "tests" / "speed_targets.json");
+    const json doc = json::parse(in);
+    const OptimizerCases cases = load_optimizer_cases(project);
+    const double limit = doc.value("max_seconds", 5.0);
+    double slowest = 0;
+    for (const auto& entry : doc.at("targets")) {
+        const Target target = make_target(entry.at("target"));
+        const auto start = std::chrono::steady_clock::now();
+        const OptimizeResult r = optimize(cases.chains.at(*target.chain), target);
+        const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        slowest = std::max(slowest, seconds);
+        check(r.kind == ResultKind::Order, entry.at("id").get<std::string>() + ": finds an order");
+        check(seconds < limit, entry.at("id").get<std::string>() + ": under " + std::to_string(limit) + " s");
+    }
+    char secs[32];
+    std::snprintf(secs, sizeof secs, "%.2f", slowest);
+    std::cout << "speed targets: slowest " << secs << " s\n";
 }
 
 // Every hand-calculated case through the full optimizer. A case passes when
@@ -220,7 +377,11 @@ int main(int argc, char** argv) {
         test_budget_only(sample);
         test_fewer_things_wins(project);
         test_refusals(sample);
+        test_impossible_requests(project);
         test_optimizer_cases(project);
+        test_plain_search_agrees(project);
+        test_random_requests(project);
+        test_speed_targets(project);
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';
         return 1;

@@ -13,7 +13,8 @@ add_library(combobite_core STATIC
     src/candidates.cpp
     src/pricing.cpp
     src/optimizer.cpp
-    src/case_runner.cpp)
+    src/case_runner.cpp
+    src/speed_check.cpp)
 target_include_directories(combobite_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(combobite_core PUBLIC nlohmann_json::nlohmann_json)
 target_compile_definitions(combobite_core PUBLIC COMBOBITE_VERSION="${PROJECT_VERSION}")
@@ -83,4 +84,10 @@ add_test(NAME case_runner
     COMMAND case_runner_tests ${PROJECT_SOURCE_DIR})
 add_test(NAME optimizer_cases
     COMMAND combobite-engine test-optimizer
+    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+
+# Task 3.4: the fast and plain searches give the same answers, and the fast
+# one stays within its time limits (tests/speed_targets.json).
+add_test(NAME speed_check
+    COMMAND combobite-engine speed-check --plain-limit 200000
     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
