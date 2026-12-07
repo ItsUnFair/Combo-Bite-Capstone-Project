@@ -40,9 +40,38 @@ struct ScoredOrder {
     PricedOrder priced;
 };
 
+// Facts about the best order for the "Why this order" explanation (task 3.5;
+// the sentences themselves are task 5.1).
+struct OrderNotes {
+    // Something in the order nobody asked for, like the drink in a combo
+    // when the target wants a burger and fries. `part` is the item; `thing`
+    // is what it came in (a combo, a bundle, or the item itself). Empty for
+    // a budget-only target, which doesn't ask for anything in particular.
+    struct Extra {
+        const Purchase* thing = nullptr;
+        const Part* part = nullptr;
+    };
+    std::vector<Extra> extras;
+    // Just the wanted items bought one at a time, at the sizes in the order,
+    // add-ons included: "still $0.39 cheaper than the burger and fries on
+    // their own". Not set when the target names no items (budget only).
+    std::optional<Cents> wanted_only_cents;
+    // No combo or bundle in the order: ordering separately is cheapest, so
+    // the explanation says "No combo helps here".
+    bool all_single_items = false;
+    // A combo in the order is made large.
+    bool upsized = false;
+};
+
 struct OptimizeResult {
     ResultKind kind = ResultKind::NoValidOrder;
     std::optional<ScoredOrder> best;
+    // The best *different* order (task 3.5): different things to order, not
+    // just different choices inside the same combo or bundle (see
+    // order_outline). Not set when only one order meets the target. It can
+    // cost the same as the best one.
+    std::optional<ScoredOrder> next_best;
+    OrderNotes notes;                       // about `best`
     std::vector<ScoredOrder> alternatives;  // same price as best (and same calories for "most calories")
     std::vector<std::string> left_out;      // item sizes skipped for having no calorie data
     long long candidates_checked = 0;       // candidate orders priced and checked against the limits
@@ -60,6 +89,16 @@ struct OptimizeResult {
     OptimizeResult(const OptimizeResult&) = delete;
     OptimizeResult& operator=(const OptimizeResult&) = delete;
 };
+
+// How a thing is named at the counter, ignoring the choices inside it:
+// "single:fries:medium", "combo:big_mac_meal:large", "bundle:two_for_six".
+std::string outline_key(const Purchase& purchase);
+
+// An order's outline: the outline keys of its things, sorted. Two orders are
+// different (for the next-best order) when their outlines differ. A Big Mac
+// Meal with a Coke and one with a Sprite have the same outline; a Big Mac
+// Meal and a Big Mac with fries and a Coke bought separately don't.
+std::vector<std::string> order_outline(const Candidate& order);
 
 // Does the priced order fit the target's budget and calorie range?
 bool within_limits(const Target& target, const PricedOrder& order);
@@ -112,6 +151,11 @@ OptimizeResult optimize(const Chain& chain, const Target& target, const Optimize
 //   {"result": "order", "total_cents", "calories", "calories_complete",
 //    "separately_cents", "order": [...], "equal_price_alternatives": [...],
 //    "left_out": [...], "candidates_checked": n}
+// plus, for the explanation (task 3.5): "savings_cents" (one at a time minus
+// the total), "wanted_only_cents", "extras" ([{"item", "size", "in_combo" or
+// "in_bundle"}]), "all_single_items", "upsized", and "next_best" ({"total_cents",
+// "calories", "calories_complete", "separately_cents", "costs_more_cents",
+// "fewer_calories", "order"} or null),
 // or {"result": "no_valid_order" | "too_many_items", "left_out": [...], ...}.
 nlohmann::json result_to_json(const OptimizeResult& result);
 

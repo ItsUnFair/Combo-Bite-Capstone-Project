@@ -1,4 +1,7 @@
 // Task 3.3 tests: budget and calorie limits, and choosing the best order.
+// Task 3.5 tests: the next-best different order and the facts for the
+// explanation, checked by hand on a few cases and, for every case, against
+// the rules (different order, not better than the best, meets the target).
 // Task 3.4 tests: the fast search agrees with the plain search (no
 // shortcuts) on every case and on 150 random requests, and stays fast on the
 // big requests in tests/speed_targets.json.
@@ -163,6 +166,88 @@ void test_impossible_requests(const fs::path& project) {
           "100,000 calories: no valid order");
 }
 
+OptimizeResult solve_case(const OptimizerCases& cases, const std::string& id) {
+    for (const auto& c : cases.doc.at("cases"))
+        if (c.at("id") == id) {
+            const Target target = make_target(c.at("target"));
+            return optimize(cases.chains.at(*target.chain), target);
+        }
+    throw std::runtime_error("no case " + id);
+}
+
+Cents next_total(const OptimizeResult& r) { return r.next_best ? r.next_best->priced.total_cents : -1; }
+
+void test_next_best(const fs::path& project) {
+    const OptimizerCases cases = load_optimizer_cases(project);
+
+    // Classic Burger Combo $8.49; next best is the three items separately,
+    // $4.49 + $3.09 + $1.79 = $9.37 (8.1 hand calculation).
+    OptimizeResult r = solve_case(cases, "sample_combo_beats_parts");
+    check(r.best->priced.total_cents == 849 && next_total(r) == 937, "combo $8.49, next best $9.37 separately");
+    check(r.next_best && r.next_best->priced.things == 3, "the next best is the three singles");
+    check(r.notes.wanted_only_cents == 937 && r.notes.extras.empty() && !r.notes.all_single_items,
+          "nothing extra; the wanted items alone are $9.37");
+
+    // Whopper Meal $11.49 comes with a Coke nobody asked for, and is still
+    // $0.39 cheaper than the Whopper and fries alone ($11.88), which is
+    // also the next best.
+    r = solve_case(cases, "bk_whopper_and_fries");
+    check(r.best->priced.total_cents == 1149 && next_total(r) == 1188, "Whopper Meal $11.49, next best $11.88");
+    check(r.notes.extras.size() == 1 && r.notes.extras[0].part->item->id == "coca_cola" &&
+              r.notes.extras[0].thing->kind == PurchaseKind::Combo,
+          "the Coke in the meal is noted as not asked for");
+    check(r.notes.wanted_only_cents == 1188, "the Whopper and fries alone: $11.88");
+
+    // Separately is cheapest by one cent; the combo is the next best.
+    r = solve_case(cases, "wendys_daves_single_and_fries");
+    check(r.notes.all_single_items && r.best->priced.total_cents == 928 && next_total(r) == 929,
+          "Dave's Single: separate $9.28, next best the combo $9.29");
+
+    // Upsizing noted; next best is separately at $13.07 (the 2 for $6 route
+    // is a cent more).
+    r = solve_case(cases, "mcd_large_big_mac_meal");
+    check(r.notes.upsized && r.best->priced.total_cents == 1130 && next_total(r) == 1307,
+          "large Big Mac Meal $11.30, upsized, next best $13.07");
+
+    // Only the medium drink has calorie data: one order, no next best.
+    r = solve_case(cases, "tb_drink_under_300_calories");
+    check(r.best && !r.next_best, "only one order meets the target: no next best");
+
+    // Budget only: the $5 box (850 cal); next best 600 cal, and of the two
+    // 600-calorie orders the cheaper ($4.78) one.
+    r = solve_case(cases, "sample_five_dollars_most_calories");
+    check(r.best->priced.calories == 850 && r.next_best && r.next_best->priced.calories == 600 &&
+              next_total(r) == 478,
+          "$5: box with 850 cal; next best 600 cal for $4.78");
+    check(r.notes.extras.empty() && !r.notes.wanted_only_cents, "budget only: no extras, no wanted-items cost");
+
+    // JSON carries all of it.
+    const json j = result_to_json(solve_case(cases, "bk_whopper_and_fries"));
+    check(j.at("next_best").at("costs_more_cents") == 39 && j.at("savings_cents") == 408 &&
+              j.at("wanted_only_cents") == 1188 && j.at("extras").size() == 1 &&
+              j.at("extras")[0].at("in_combo") == "whopper_meal" && j.at("all_single_items") == false,
+          "JSON: next best, savings, wanted-only cost and extras");
+    check(result_to_json(solve_case(cases, "tb_drink_under_300_calories")).at("next_best").is_null(),
+          "JSON: next_best is null when there isn't one");
+
+    // Every case: the next best is a different order, no better than the
+    // best, and meets the target.
+    int with_next = 0;
+    for (const auto& c : cases.doc.at("cases")) {
+        const std::string id = c.at("id");
+        const Target target = make_target(c.at("target"));
+        const Chain& chain = cases.chains.at(*target.chain);
+        const OptimizeResult res = optimize(chain, target);
+        if (!res.next_best) continue;
+        ++with_next;
+        check(order_outline(res.next_best->order) != order_outline(res.best->order), id + ": next best is a different order");
+        check(!better(target, res.next_best->priced, res.best->priced), id + ": next best isn't better than the best");
+        check(within_limits(target, res.next_best->priced) && Coverage(chain, target).covers(res.next_best->order.things),
+              id + ": next best meets the target");
+    }
+    check(with_next >= 30, "most cases have a next best (" + std::to_string(with_next) + ")");
+}
+
 void test_refusals(const Chain& sample) {
     check(optimize(sample, make_target(target_json("sample_burger", {wanted("cheeseburger", 11)}))).kind ==
               ResultKind::TooManyItems,
@@ -176,11 +261,19 @@ void test_refusals(const Chain& sample) {
 }
 
 // Task 3.4: the plain search (no shortcuts) gives the same answers.
+bool same_value(const Target& target, const PricedOrder& a, const PricedOrder& b) {
+    if (a.total_cents != b.total_cents) return false;
+    return target.goal != Goal::MostCalories || a.calories == b.calories;
+}
+
+// The same best order and the same next best (task 3.5), by price (and
+// calories for "most calories").
 bool same_answer(const Target& target, const OptimizeResult& a, const OptimizeResult& b) {
     if (a.kind != b.kind) return false;
     if (a.kind != ResultKind::Order) return true;
-    if (a.best->priced.total_cents != b.best->priced.total_cents) return false;
-    return target.goal != Goal::MostCalories || a.best->priced.calories == b.best->priced.calories;
+    if (!same_value(target, a.best->priced, b.best->priced)) return false;
+    if (a.next_best.has_value() != b.next_best.has_value()) return false;
+    return !a.next_best || same_value(target, a.next_best->priced, b.next_best->priced);
 }
 
 void test_plain_search_agrees(const fs::path& project) {
@@ -378,6 +471,7 @@ int main(int argc, char** argv) {
         test_fewer_things_wins(project);
         test_refusals(sample);
         test_impossible_requests(project);
+        test_next_best(project);
         test_optimizer_cases(project);
         test_plain_search_agrees(project);
         test_random_requests(project);

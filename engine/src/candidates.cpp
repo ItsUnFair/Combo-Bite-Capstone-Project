@@ -252,6 +252,14 @@ int Coverage::match(const std::vector<const Purchase*>& things, bool stop_at_fir
 
 int Coverage::matched_units(const std::vector<const Purchase*>& things) const { return match(things, false); }
 
+std::vector<std::pair<int, int>> Coverage::used_parts(const std::vector<const Purchase*>& things) const {
+    std::vector<std::pair<int, int>> used;
+    if (match(things, true) < units()) return used;
+    for (std::size_t p = 0; p < part_masks_.size(); ++p)
+        if (taken_by_[p] >= 0) used.push_back(part_refs_[p]);
+    return used;
+}
+
 bool Coverage::covers(const std::vector<const Purchase*>& things, std::vector<AddOnPlacement>* add_ons) const {
     if (match(things, true) < units()) return false;
     if (add_ons) {

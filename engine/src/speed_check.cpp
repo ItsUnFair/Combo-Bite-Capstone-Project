@@ -26,7 +26,10 @@ std::string with_commas(long long value) {
 std::string answer_text(const OptimizeResult& r) {
     switch (r.kind) {
         case ResultKind::Order:
-            return format_money(r.best->priced.total_cents) + ", " + with_commas(r.best->priced.calories) + " cal";
+            return format_money(r.best->priced.total_cents) + ", " + with_commas(r.best->priced.calories) + " cal" +
+                   (r.next_best ? "; next best " + format_money(r.next_best->priced.total_cents) + ", " +
+                                      with_commas(r.next_best->priced.calories) + " cal"
+                                : "; no next best");
         case ResultKind::NoValidOrder: return "no valid order";
         case ResultKind::TooManyItems: return "too many items";
     }
@@ -34,12 +37,19 @@ std::string answer_text(const OptimizeResult& r) {
 }
 
 // Same answer: same kind, same total, and for "most calories" the same
-// calories. (Equal-price orders may differ in their items.)
+// calories (equal-price orders may differ in their items)...
+bool same_order_value(const Target& target, const PricedOrder& a, const PricedOrder& b) {
+    if (a.total_cents != b.total_cents) return false;
+    return target.goal != Goal::MostCalories || a.calories == b.calories;
+}
+
+// ... and the same next-best order (task 3.5), by the same measure.
 bool same_answer(const Target& target, const OptimizeResult& a, const OptimizeResult& b) {
     if (a.kind != b.kind) return false;
     if (a.kind != ResultKind::Order) return true;
-    if (a.best->priced.total_cents != b.best->priced.total_cents) return false;
-    return target.goal != Goal::MostCalories || a.best->priced.calories == b.best->priced.calories;
+    if (!same_order_value(target, a.best->priced, b.best->priced)) return false;
+    if (a.next_best.has_value() != b.next_best.has_value()) return false;
+    return !a.next_best || same_order_value(target, a.next_best->priced, b.next_best->priced);
 }
 
 std::string seconds_text(double s) {

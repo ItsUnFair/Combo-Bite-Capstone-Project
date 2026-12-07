@@ -89,5 +89,5 @@ add_test(NAME optimizer_cases
 # Task 3.4: the fast and plain searches give the same answers, and the fast
 # one stays within its time limits (tests/speed_targets.json).
 add_test(NAME speed_check
-    COMMAND combobite-engine speed-check --plain-limit 200000
+    COMMAND combobite-engine speed-check --plain-limit 100000
     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})

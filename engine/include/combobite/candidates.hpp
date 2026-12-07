@@ -114,6 +114,11 @@ public:
     // different part (0 to units()).
     int matched_units(const std::vector<const Purchase*>& things) const;
 
+    // The parts, as (thing, part), that a full match of the order uses for
+    // wanted units; every other part is something nobody asked for. Empty
+    // when the order doesn't cover everything.
+    std::vector<std::pair<int, int>> used_parts(const std::vector<const Purchase*>& things) const;
+
     // Does at least one part of this thing fit at least one wanted unit?
     bool helps(const Purchase& purchase) const;
 

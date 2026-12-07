@@ -286,9 +286,37 @@ int solve(const std::string& target_file, const std::string& case_id, std::strin
             const PricedOrder& p = result.best->priced;
             std::cout << "Best order: " << format_money(p.total_cents) << ", " << calories_text(p) << '\n'
                       << "  " << describe_candidate(result.best->order) << '\n';
-            if (p.savings_cents() > 0)
+            const OrderNotes& notes = result.notes;
+            if (notes.all_single_items)
+                std::cout << "No combo or bundle helps: ordering these separately is cheapest.\n";
+            else
                 std::cout << "Bought one at a time: " << format_money(p.separately_cents) << " (saves "
                           << format_money(p.savings_cents()) << ")\n";
+            for (const auto& extra : notes.extras) {
+                std::string where = extra.thing->kind == PurchaseKind::Combo    ? extra.thing->combo->name
+                                    : extra.thing->kind == PurchaseKind::Bundle ? extra.thing->bundle->name
+                                                                                : "";
+                std::cout << "Not asked for: " << (extra.part->size->size == "regular" ? "" : extra.part->size->size + " ")
+                          << extra.part->item->name << (where.empty() ? "" : " (in the " + where + ")") << '\n';
+            }
+            if (!notes.extras.empty() && notes.wanted_only_cents && *notes.wanted_only_cents > p.total_cents)
+                std::cout << "  Still " << format_money(*notes.wanted_only_cents - p.total_cents)
+                          << " cheaper than just the items asked for, one at a time ("
+                          << format_money(*notes.wanted_only_cents) << ").\n";
+            if (notes.upsized) std::cout << "A combo in it is made large.\n";
+            if (result.next_best) {
+                const PricedOrder& n = result.next_best->priced;
+                std::cout << "Next best: " << format_money(n.total_cents) << ", " << calories_text(n);
+                if (target.goal == Goal::MostCalories && n.calories != p.calories)
+                    std::cout << " (" << with_commas(p.calories - n.calories) << " fewer)";
+                else if (n.total_cents != p.total_cents)
+                    std::cout << " (" << format_money(n.total_cents - p.total_cents) << " more)";
+                else
+                    std::cout << " (same price)";
+                std::cout << "\n  " << describe_candidate(result.next_best->order) << '\n';
+            } else {
+                std::cout << "Next best: none; this is the only order that meets the target.\n";
+            }
             for (const auto& alt : result.alternatives)
                 std::cout << "Same price: " << describe_candidate(alt.order) << '\n';
             break;

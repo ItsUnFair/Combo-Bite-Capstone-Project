@@ -206,12 +206,47 @@ target, each with its price and calories (task 3.2). For example, the target in 
 things that help and 42 candidate orders. The combo alone is one of them, and
 the three items bought separately is another.
 
-## What the same items cost one at a time
+## What the explanation gets (task 3.5)
 
-For the "Why this order" explanation, the optimizer also reports what the
-winning order's items would cost bought as single items: every item in the
-order (combo and bundle parts included) at the same size, plus the same
-add-ons. In the test cases this is `separately_cents`.
+Alongside the best order, the optimizer hands back the numbers the "Why this
+order" explanation (task 5.1) needs. None of them are worked out by the LLM.
+
+- **One at a time** (`separately_cents`): every item in the best order
+  (combo and bundle parts included) bought as a single item at the same
+  size, plus the same add-ons. `savings_cents` is that minus the total.
+- **The next-best order** (`next_best`): the best order that is *different*
+  from the winner, with what it costs more (or, for `most_calories`, how
+  many fewer calories it has). Two orders are different when what you'd
+  say at the counter is different, ignoring the choices inside a combo or
+  bundle: a Big Mac Meal with a Coke and one with a Sprite are the same
+  order; a Big Mac Meal and a Big Mac, fries and a Coke bought separately
+  are different, and so is the same meal made large. The next-best meets
+  every part of the target, follows the same "every thing is needed" rule
+  as any candidate, and can cost the same as the winner. When only one
+  order meets the target, there's no next best.
+- **Extras** (`extras`): anything in the order that wasn't asked for, such
+  as the drink in a combo when the target wants a burger and fries, and
+  which combo or bundle it came in. Empty for a budget-only target.
+- **The wanted items alone** (`wanted_only_cents`): just the items that were
+  asked for, bought one at a time at the sizes in the order, add-ons
+  included. With the extras, this gives "This combo comes with a drink you
+  didn't ask for, but it's still $0.39 cheaper than the burger and fries on
+  their own."
+- **No deal helps** (`all_single_items`): the best order is all single items,
+  so the explanation says ordering separately is cheapest instead of
+  inventing savings.
+- **Upsized** (`upsized`): a combo in the order is made large.
+
+Finding the next best changes the search's cuts slightly: an order that
+can't beat the winner might still be the next best, so orders are only cut
+when they can't beat the *next best* found so far. The fast search, the
+plain search and a separate brute-force script agree on the next best for
+every hand-calculated case and on 394 random requests. Things that are
+interchangeable (task 3.4) are only merged when they're the same combo,
+bundle or item, so merging never changes the next best.
+
+In the test cases, `separately_cents` is the one-at-a-time cost of the
+expected order.
 
 ## Test case format
 

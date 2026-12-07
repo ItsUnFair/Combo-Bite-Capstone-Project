@@ -3,11 +3,28 @@
 #include "combobite/optimizer.hpp"
 
 #include <algorithm>
+#include <map>
 #include <set>
 #include <tuple>
 #include <unordered_map>
 
 namespace combobite {
+
+std::string outline_key(const Purchase& purchase) {
+    switch (purchase.kind) {
+        case PurchaseKind::Combo:
+            return "combo:" + purchase.combo->id + ":" + (purchase.upsize ? purchase.upsize->name : "");
+        case PurchaseKind::Bundle: return "bundle:" + purchase.bundle->id;
+        default: return "single:" + purchase.item->id + ":" + purchase.parts.front().size->size;
+    }
+}
+
+std::vector<std::string> order_outline(const Candidate& order) {
+    std::vector<std::string> keys;
+    for (const Purchase* p : order.things) keys.push_back(outline_key(*p));
+    std::sort(keys.begin(), keys.end());
+    return keys;
+}
 
 bool within_limits(const Target& target, const PricedOrder& order) {
     if (target.max_price_cents && order.total_cents > *target.max_price_cents) return false;
@@ -61,7 +78,11 @@ public:
         if (options_.prune) drop_interchangeable(list);
         // Price and calories of each thing, worked out once (after sorting,
         // since sorting moves them).
-        for (const auto& p : list) info_[&p] = price_purchase(p);
+        std::map<std::string, int> numbers;  // same outline_key, same number
+        for (const auto& p : list) {
+            info_[&p] = price_purchase(p);
+            outline_[&p] = numbers.emplace(outline_key(p), static_cast<int>(numbers.size())).first->second;
+        }
         coverage_.emplace(chain_, target_);
         if (options_.prune) {
             find_best_rates();
@@ -91,6 +112,7 @@ public:
             for (int size = 1; size <= kItemCap && !result_.gave_up; ++size) run_pass(size, size);
         }
         result_.kind = result_.best ? ResultKind::Order : ResultKind::NoValidOrder;
+        make_notes();
     }
 
 private:
@@ -114,9 +136,10 @@ private:
         result_.partial_orders += stats.partial_orders;
     }
 
-    // Keeps one of each set of interchangeable things: the same price, the
-    // same calories (when they matter), and parts that fill exactly the same
-    // wanted items (for
+    // Keeps one of each set of interchangeable things: the same combo,
+    // bundle or item (so the next-best order is unaffected), the same price,
+    // the same calories (when they matter), and parts that fill exactly the
+    // same wanted items (for
     // example, the $5 Meal Deal with a Coke and with a Sprite, when the
     // target only asks for "a drink"). Any order using one could swap in
     // another with the same total, calories and number of things, so
@@ -124,7 +147,7 @@ private:
     // the answer stays the same from run to run.
     void drop_interchangeable(std::vector<Purchase>& list) const {
         const Coverage check(chain_, target_);  // its memory of `list` ends here
-        std::set<std::tuple<Cents, int, bool, std::vector<std::uint32_t>>> seen;
+        std::set<std::tuple<std::string, Cents, int, bool, std::vector<std::uint32_t>>> seen;
         std::vector<Purchase> kept;
         // Calories only matter when the target has a calorie limit or wants
         // the most calories; otherwise things that differ only in calories
@@ -136,7 +159,7 @@ private:
             std::sort(fits.begin(), fits.end());
             const int calories = calories_matter ? i.calories : 0;
             const bool complete = calories_matter ? i.calories_complete : true;
-            if (seen.emplace(i.price_cents, calories, complete, std::move(fits)).second)
+            if (seen.emplace(outline_key(p), i.price_cents, calories, complete, std::move(fits)).second)
                 kept.push_back(std::move(p));
         }
         list = std::move(kept);
@@ -196,15 +219,22 @@ private:
     bool too_expensive(const std::vector<const Purchase*>& order) const {
         const Cents cost = totals(order).cost;
         if (target_.max_price_cents && cost > *target_.max_price_cents) return true;
-        return target_.goal == Goal::Cheapest && result_.best && cost > result_.best->priced.total_cents;
+        const PricedOrder* line = bar();
+        return target_.goal == Goal::Cheapest && line && cost > line->total_cents;
     }
 
+    // The order a new one has to be at least as good as to matter: the
+    // next-best (task 3.5). An order that can't beat the best might still be
+    // the next-best, so until there is one, nothing is cut for price.
+    const PricedOrder* bar() const { return result_.next_best ? &result_.next_best->priced : nullptr; }
+
     // False when nothing that starts with this order can be within the
-    // limits and at least as good as the best so far.
+    // limits and at least as good as the next-best so far (so it can't
+    // become the best or the next-best).
     bool worth_growing(const std::vector<const Purchase*>& order) const {
         if (!within_hard_limits(order)) return false;
         const Totals t = totals(order);
-        const PricedOrder* best = result_.best ? &result_.best->priced : nullptr;
+        const PricedOrder* best = bar();
 
         if (target_.goal == Goal::Cheapest) {
             const int matched = coverage_->units() > 0 ? coverage_->matched_units(order) : 0;
@@ -260,26 +290,88 @@ private:
         const PricedOrder priced = price_order(c);
         if (!within_limits(target_, priced)) return;
         ++result_.within_limits;
-        ScoredOrder scored{c, priced};
+        Scored scored{{c, priced}, outline(c)};
         if (!result_.best) {
-            result_.best = std::move(scored);
+            set_best(std::move(scored));
             return;
         }
         const PricedOrder& best = result_.best->priced;
-        if (same_price(target_, priced, best)) {
-            if (priced.things < best.things) {
-                // Same price, fewer things: it takes over, and the old best
-                // becomes an alternative.
-                result_.alternatives.insert(result_.alternatives.begin(), std::move(*result_.best));
-                result_.best = std::move(scored);
+        if (better(target_, priced, best)) {
+            // A new best. The old one is now an equal-price alternative (same
+            // price, more things) or not; either way it may be the next-best.
+            Scored old{std::move(*result_.best), best_outline_};
+            if (same_price(target_, priced, old.order.priced)) {
+                result_.alternatives.insert(result_.alternatives.begin(), old.order);
+                if (result_.alternatives.size() > kMaxAlternatives) result_.alternatives.resize(kMaxAlternatives);
             } else {
-                result_.alternatives.push_back(std::move(scored));
+                result_.alternatives.clear();
             }
-            if (result_.alternatives.size() > kMaxAlternatives) result_.alternatives.resize(kMaxAlternatives);
-        } else if (better(target_, priced, best)) {
-            result_.best = std::move(scored);
-            result_.alternatives.clear();
+            set_best(std::move(scored));
+            offer_next_best(std::move(old));
+            return;
         }
+        if (same_price(target_, priced, best) && result_.alternatives.size() < kMaxAlternatives)
+            result_.alternatives.push_back(scored.order);
+        offer_next_best(std::move(scored));
+    }
+
+    // An order with its outline (see order_outline), as numbers so the
+    // millions of comparisons in a plain search stay quick.
+    struct Scored {
+        ScoredOrder order;
+        std::vector<int> outline;
+    };
+
+    std::vector<int> outline(const Candidate& c) const {
+        std::vector<int> keys;
+        keys.reserve(c.things.size());
+        for (const Purchase* p : c.things) keys.push_back(outline_.at(p));
+        std::sort(keys.begin(), keys.end());
+        return keys;
+    }
+
+    void set_best(Scored scored) {
+        result_.best = std::move(scored.order);
+        best_outline_ = std::move(scored.outline);
+        // The next-best has to be a different order from the best.
+        if (result_.next_best && next_outline_ == best_outline_) result_.next_best.reset();
+    }
+
+    // Keeps the order as the next-best if it's a different order from the
+    // best and better than the current next-best. (When the best changes,
+    // the old best is offered here; it was better than everything seen
+    // before it, so nothing better is lost when a next-best of the same
+    // order as the new best is dropped.)
+    void offer_next_best(Scored scored) {
+        if (scored.outline == best_outline_) return;
+        if (result_.next_best && !better(target_, scored.order.priced, result_.next_best->priced)) return;
+        result_.next_best = std::move(scored.order);
+        next_outline_ = std::move(scored.outline);
+    }
+
+    // Facts for the explanation: what nobody asked for, what the wanted
+    // items alone would cost, whether a deal is in the order at all.
+    void make_notes() {
+        if (!result_.best) return;
+        const Candidate& order = result_.best->order;
+        OrderNotes& notes = result_.notes;
+        notes.all_single_items = std::all_of(order.things.begin(), order.things.end(),
+                                             [](const Purchase* p) { return p->kind == PurchaseKind::Single; });
+        notes.upsized = std::any_of(order.things.begin(), order.things.end(),
+                                    [](const Purchase* p) { return p->upsize != nullptr; });
+        // Extras only make sense when the target names items; for a
+        // budget-only target nothing was asked for in particular.
+        if (coverage_->units() == 0) return;
+        const auto used = coverage_->used_parts(order.things);
+        for (std::size_t t = 0; t < order.things.size(); ++t)
+            for (std::size_t p = 0; p < order.things[t]->parts.size(); ++p)
+                if (std::find(used.begin(), used.end(), std::make_pair(static_cast<int>(t), static_cast<int>(p))) ==
+                    used.end())
+                    notes.extras.push_back({order.things[t], &order.things[t]->parts[p]});
+        Cents alone = add_ons_cents_;
+        for (const auto& [t, p] : used)
+            alone += order.things[static_cast<std::size_t>(t)]->parts[static_cast<std::size_t>(p)].size->price_cents;
+        notes.wanted_only_cents = alone;
     }
 
     const Chain& chain_;
@@ -293,6 +385,8 @@ private:
     int pass_max_ = kItemCap;
     long long looked_at_ = 0;
     bool needed_only_ = false;  // "cheapest" with no calorie minimum: every thing must be needed
+    std::unordered_map<const Purchase*, int> outline_;  // each thing's outline_key, numbered
+    std::vector<int> best_outline_, next_outline_;
     // Wanted units covered by the order being grown, by its size (the
     // search grows one order at a time, so entry n is its first n things).
     mutable std::vector<int> matched_by_size_ = std::vector<int>(kItemCap + 2, 0);
@@ -330,6 +424,34 @@ nlohmann::json result_to_json(const OptimizeResult& result) {
         json alternatives = json::array();
         for (const auto& alt : result.alternatives) alternatives.push_back(candidate_to_json(alt.order));
         j["equal_price_alternatives"] = alternatives;
+        // Task 3.5: numbers for the "Why this order" explanation.
+        j["savings_cents"] = p.savings_cents();
+        j["wanted_only_cents"] = result.notes.wanted_only_cents ? json(*result.notes.wanted_only_cents) : json(nullptr);
+        json extras = json::array();
+        for (const auto& extra : result.notes.extras) {
+            json e = {{"item", extra.part->item->id}, {"size", extra.part->size->size}};
+            switch (extra.thing->kind) {
+                case PurchaseKind::Combo: e["in_combo"] = extra.thing->combo->id; break;
+                case PurchaseKind::Bundle: e["in_bundle"] = extra.thing->bundle->id; break;
+                default: break;
+            }
+            extras.push_back(e);
+        }
+        j["extras"] = extras;
+        j["all_single_items"] = result.notes.all_single_items;
+        j["upsized"] = result.notes.upsized;
+        if (result.next_best) {
+            const PricedOrder& n = result.next_best->priced;
+            j["next_best"] = {{"total_cents", n.total_cents},
+                              {"calories", n.calories},
+                              {"calories_complete", n.calories_complete},
+                              {"separately_cents", n.separately_cents},
+                              {"costs_more_cents", n.total_cents - p.total_cents},
+                              {"fewer_calories", p.calories - n.calories},
+                              {"order", candidate_to_json(result.next_best->order)}};
+        } else {
+            j["next_best"] = nullptr;
+        }
     }
     j["left_out"] = result.left_out;
     j["candidates_checked"] = result.candidates_checked;
