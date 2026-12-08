@@ -1,15 +1,17 @@
 """Finding and running the C++ engine program, combobite-engine.
 
-For now this passes `combobite --check-data` and `combobite --test-optimizer`
-through to the engine and lets the price refresh check a file before saving it. The JSON bridge for
-searching comes later (the engine bridge task).
+This starts the engine when ComboBite starts (task 7.1: load and check every
+chain), passes `combobite --check-data` and `combobite --test-optimizer`
+through to it, and lets the price refresh check a file before saving it.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
+from dataclasses import dataclass, field
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -53,7 +55,7 @@ def find_engine(root: Path = PROJECT_ROOT) -> Path:
     raise EngineNotFound(
         "The ComboBite engine hasn't been built yet. Looked for it in:\n"
         f"{looked}\n"
-        "Build it from the project folder with:\n"
+        "Build it in Visual Studio (Build > Build All), or from the project folder with:\n"
         "  cmake --preset default\n"
         "  cmake --build --preset default"
     )
@@ -104,3 +106,79 @@ def run_test_optimizer(
         command += ["--case", case]
     completed = subprocess.run(command, cwd=root, check=False)
     return completed.returncode
+
+
+# --------------------------------------------------------------- startup ---
+
+
+class StartupProblem(Exception):
+    """There's nothing to start with: the data folder is missing, has no chain
+    files, no chain loaded, or the engine didn't answer properly. The message
+    says where it looked."""
+
+
+@dataclass(frozen=True)
+class ChainMenu:
+    """One chain that loaded: names only, never prices (task 7.1)."""
+
+    id: str
+    name: str
+    aliases: list[str]
+    categories: list[str]
+    items: list[dict]  # {"id", "name", "category", "sizes": [...]}
+    combos: list[dict]  # {"id", "name"}
+    bundles: list[dict]
+    add_ons: list[dict]
+    prices_checked: dict  # {"date", "store"}
+    price_age_days: int | None
+    prices_stale: bool  # over 90 days old: warn when the chain is picked (task 7.2)
+    no_calorie_data: list[str]
+    warnings: list[dict]  # {"entry", "message"}
+
+
+@dataclass(frozen=True)
+class StartupReport:
+    folder: str
+    chains: list[ChainMenu]
+    skipped: list[dict] = field(default_factory=list)  # {"file", "chain_name", "errors", "first_error", "notice"}
+
+    @property
+    def notices(self) -> list[str]:
+        """One line per chain that was left out, e.g. "Skipping Wendy's: 1 data
+        error. Run `combobite --check-data` for details." """
+        return [s["notice"] for s in self.skipped]
+
+    def chain(self, chain_id: str) -> ChainMenu | None:
+        return next((c for c in self.chains if c.id == chain_id), None)
+
+
+def start_up(
+    data_folder: Path = DEFAULT_DATA_FOLDER, root: Path = PROJECT_ROOT, today: str | None = None
+) -> StartupReport:
+    """Starts the engine, which loads every chain file in the data folder and runs
+    the same checks as --check-data (use case 7). Chains with errors are skipped,
+    with a notice in the report. Works offline.
+
+    Raises EngineNotFound if the engine isn't built, and StartupProblem when
+    there's nothing to start with. `today` (YYYY-MM-DD) is for tests."""
+    command = [str(find_engine(root)), "startup", "--data", str(data_folder), "--json"]
+    if today:
+        command += ["--today", today]
+    completed = subprocess.run(command, check=False, capture_output=True, text=True)
+    try:
+        report = json.loads(completed.stdout)
+    except json.JSONDecodeError:
+        detail = (completed.stderr or completed.stdout).strip() or f"exit code {completed.returncode}"
+        raise StartupProblem(f"The ComboBite engine didn't start properly: {detail}") from None
+    if not report.get("ok"):
+        raise StartupProblem(report.get("problem") or "The ComboBite engine couldn't load any chains.")
+    chains = [
+        ChainMenu(
+            id=c["id"], name=c["name"], aliases=c["aliases"], categories=c["categories"], items=c["items"],
+            combos=c["combos"], bundles=c["bundles"], add_ons=c["add_ons"], prices_checked=c["prices_checked"],
+            price_age_days=c["price_age_days"], prices_stale=c["prices_stale"],
+            no_calorie_data=c["no_calorie_data"], warnings=c["warnings"],
+        )
+        for c in report["chains"]
+    ]
+    return StartupReport(folder=report["folder"], chains=chains, skipped=report["skipped"])

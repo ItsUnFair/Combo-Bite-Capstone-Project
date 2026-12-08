@@ -9,10 +9,18 @@ The real command loop and chain selection come in tasks 1.2 and 1.3.
 """
 
 import argparse
+import sys
 from pathlib import Path
 
 from combobite import __version__
-from combobite.engine import DEFAULT_DATA_FOLDER, run_check_data, run_test_optimizer
+from combobite.engine import (
+    DEFAULT_DATA_FOLDER,
+    EngineNotFound,
+    StartupProblem,
+    run_check_data,
+    run_test_optimizer,
+    start_up,
+)
 from combobite.prices import run_refresh
 
 
@@ -75,5 +83,27 @@ def main(argv: list[str] | None = None) -> int:
             save_raw=args.save_raw,
             from_raw=args.from_raw,
         )
-    print(f"ComboBite {__version__}: setup is working. The ordering prompt isn't built yet.")
+    return start(args.data)
+
+
+def _names(names: list[str]) -> str:
+    """"A", "A and B", "A, B and C"."""
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def start(data_folder) -> int:
+    """What `combobite` does when it starts (task 7.1, use case 7): load and check
+    every chain through the engine, list them, and say which were skipped.
+    Exits with 2 when there's nothing to start with."""
+    try:
+        report = start_up(data_folder)
+    except (EngineNotFound, StartupProblem) as problem:
+        print(problem, file=sys.stderr)
+        return 2
+    print(f"ComboBite {__version__}")
+    print(f"Loaded {len(report.chains)} chain{'s' if len(report.chains) != 1 else ''}: "
+          f"{_names([c.name for c in report.chains])}.")
+    for notice in report.notices:
+        print(notice)
+    print("The ordering prompt isn't built yet (task 1.2).")
     return 0

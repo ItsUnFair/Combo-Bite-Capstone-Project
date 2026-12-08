@@ -14,7 +14,8 @@ add_library(combobite_core STATIC
     src/pricing.cpp
     src/optimizer.cpp
     src/case_runner.cpp
-    src/speed_check.cpp)
+    src/speed_check.cpp
+    src/startup.cpp)
 target_include_directories(combobite_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(combobite_core PUBLIC nlohmann_json::nlohmann_json)
 target_compile_definitions(combobite_core PUBLIC COMBOBITE_VERSION="${PROJECT_VERSION}")
@@ -91,3 +92,10 @@ add_test(NAME optimizer_cases
 add_test(NAME speed_check
     COMMAND combobite-engine speed-check --plain-limit 100000
     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+
+# Task 7.1: loading and checking every chain at startup.
+add_executable(startup_tests tests/test_startup.cpp)
+target_link_libraries(startup_tests PRIVATE combobite_core)
+target_compile_options(startup_tests PRIVATE ${COMBOBITE_WARNINGS})
+add_test(NAME startup
+    COMMAND startup_tests ${PROJECT_SOURCE_DIR})

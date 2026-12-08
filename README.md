@@ -5,8 +5,9 @@ describe what you're hungry for in plain English, and it searches the
 chain's combos, bundles and single items for the cheapest order that fits,
 then explains why.
 
-> Status: early development. The project builds and runs, but the ordering
-> prompt and optimizer aren't written yet.
+> Status: the menu data, data checks, price refresh and the optimizer are
+> working, and ComboBite loads and checks every chain when it starts. Next is
+> the ordering prompt and turning plain-English requests into searches.
 
 ## How it's built
 
@@ -41,7 +42,8 @@ ctest --preset default
 ```
 
 The engine program ends up in `build/default/engine/`
-(`combobite-engine.exe` on Windows, inside a `Debug` folder with Visual Studio).
+(`combobite-engine.exe` on Windows; with some Visual Studio setups it's in a
+`Debug` folder inside that).
 Check that it works:
 
 ```
@@ -70,6 +72,14 @@ combobite-engine solve --case mcd_two_big_mac_meals
 
 `--case` uses a target from the hand-calculated cases in
 `tests/optimizer_cases.json`.
+
+To load and check every chain the way ComboBite does when it starts
+(task 7.1). Chains with errors are skipped with a one-line notice; `--json`
+prints the chain list (names only, never prices) for the front end:
+
+```
+combobite-engine startup [--data <folder>] [--json]
+```
 
 To check the search's shortcuts (task 3.4): `solve ... --no-pruning` runs the
 plain search without them, and `speed-check` times both on every case and
@@ -103,8 +113,16 @@ Then run it and its tests:
 
 ```
 combobite --version
+combobite
 pytest
 ```
+
+Plain `combobite` starts the engine, which loads and checks every chain in
+`data/chains` (no internet needed), and lists the chains it loaded. A chain
+whose file has errors is skipped with a one-line notice, such as "Skipping
+Wendy's: 1 data error. Run `combobite --check-data` for details." If no chain
+loads, the data folder is missing, or the engine isn't built, it exits with a
+message saying where it looked. The ordering prompt comes next (task 1.2).
 
 ## Check the menu data
 

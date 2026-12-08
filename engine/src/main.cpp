@@ -3,6 +3,7 @@
 //   combobite-engine --version
 //   combobite-engine check-data [--data <folder>] [--today YYYY-MM-DD]
 //   combobite-engine summary <chain file>
+//   combobite-engine startup [--data <folder>] [--json] [--today YYYY-MM-DD]
 //   combobite-engine candidates <target file> [--data <folder>] [--show N] [--limit N]
 //   combobite-engine candidates --case <id> [--show N] [--limit N]
 //   combobite-engine solve <target file> [--data <folder>] [--json] [--no-pruning] [--limit N]
@@ -25,6 +26,7 @@
 #include "combobite/optimizer.hpp"
 #include "combobite/pricing.hpp"
 #include "combobite/speed_check.hpp"
+#include "combobite/startup.hpp"
 #include "combobite/checks.hpp"
 #include "combobite/dates.hpp"
 #include "combobite/loader.hpp"
@@ -41,6 +43,7 @@ void print_usage(std::ostream& out) {
            "  combobite-engine --version\n"
            "  combobite-engine check-data [--data <folder>] [--today YYYY-MM-DD]\n"
            "  combobite-engine summary <chain file>\n"
+           "  combobite-engine startup [--data <folder>] [--json] [--today YYYY-MM-DD]\n"
            "  combobite-engine candidates <target file> [--data <folder>] [--show N] [--limit N]\n"
            "  combobite-engine candidates --case <id> [--show N] [--limit N]\n"
            "  combobite-engine solve <target file> [--data <folder>] [--json] [--no-pruning] [--limit N]\n"
@@ -425,6 +428,41 @@ int speed_check(const std::vector<std::string>& files, long long plain_limit) {
     print_speed_report(std::cout, report);
     return report.exit_code();
 }
+
+// Task 7.1 (use case 7): loads and checks every chain, as ComboBite does each
+// time it starts. --json prints the report for the Python front end. Exit
+// codes: 0 = at least one chain loaded, 2 = nothing to start with (the
+// folder is missing, has no chain files, or no chain loaded).
+int startup(const std::string& folder, bool as_json, const Date& today) {
+    const StartupReport report = start_up(folder, today);
+    if (as_json) {
+        std::cout << startup_to_json(report).dump(2) << '\n';
+        return report.ok() ? 0 : 2;
+    }
+    if (!report.ok()) {
+        std::cout << report.problem << '\n';
+        return 2;
+    }
+    std::cout << "Loaded " << plural(static_cast<int>(report.chains.size()), "chain") << " from " << folder << ":\n";
+    for (const auto& c : report.chains) {
+        std::cout << "  " << c.chain->name << ": " << plural(static_cast<int>(c.chain->items.size()), "item") << ", "
+                  << plural(static_cast<int>(c.chain->combos.size()), "combo") << ", "
+                  << plural(static_cast<int>(c.chain->bundles.size()), "bundle") << "; prices from "
+                  << c.chain->prices_checked.date;
+        if (c.price_age_days)
+            std::cout << " (" << plural(static_cast<int>(*c.price_age_days), "day") << " ago"
+                      << (c.prices_stale ? ", may be out of date" : "") << ")";
+        std::cout << '\n';
+        if (!c.no_calorie_data.empty()) {
+            std::cout << "    no calorie data: ";
+            for (std::size_t i = 0; i < c.no_calorie_data.size(); ++i)
+                std::cout << (i ? ", " : "") << c.no_calorie_data[i];
+            std::cout << '\n';
+        }
+    }
+    for (const auto& s : report.skipped) std::cout << s.notice() << '\n';
+    return 0;
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -438,6 +476,28 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (args[0] == "summary" && args.size() == 2) return summary(args[1]);
+    if (args[0] == "startup") {
+        std::string folder = kDefaultDataFolder;
+        bool as_json = false;
+        Date today = today_local();
+        for (std::size_t i = 1; i < args.size(); ++i) {
+            if (args[i] == "--data" && i + 1 < args.size()) folder = args[++i];
+            else if (args[i] == "--json") as_json = true;
+            else if (args[i] == "--today" && i + 1 < args.size()) {
+                const auto parsed = parse_date(args[++i]);
+                if (!parsed) {
+                    std::cerr << "error: --today needs a date like 2026-12-07, got '" << args[i] << "'\n";
+                    return 2;
+                }
+                today = *parsed;
+            } else {
+                std::cerr << "error: unknown option '" << args[i] << "'\n";
+                print_usage(std::cerr);
+                return 2;
+            }
+        }
+        return startup(folder, as_json, today);
+    }
     if (args[0] == "candidates" && args.size() >= 2) {
         std::string folder = kDefaultDataFolder, target_file, case_id;
         long long show = 10, limit = 100000;
