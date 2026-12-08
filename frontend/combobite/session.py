@@ -18,8 +18,12 @@ yet, the chains are shown as a numbered list to pick from; a request naming
 two chains gets a choice between them; a chain ComboBite has no menu for gets
 the list of chains it covers.
 
-Still to come in later tasks: offering a category for an item a chain
-doesn't sell (1.4), the order layout (4.1), the no-valid-order and missing-calorie
+When a request asks for an item the chain doesn't sell (a Big Mac at
+Wendy's), ComboBite says so and asks whether to search the closest category
+instead (any burger), found by looking the item up on every loaded menu
+(task 1.4).
+
+Still to come in later tasks: the order layout (4.1), the no-valid-order and missing-calorie
 messages (4.2), "Why this order" (5.1) and the full help text (10.2). The
 result printed here is a short readable version until then.
 """
@@ -37,6 +41,9 @@ from combobite.questions import CANCEL_WORDS, BadAnswer, Cancelled, ConsoleIO, r
 from combobite.summary import looking_for, money
 
 QUIT_WORDS = {"quit", "exit", "q", "bye", "goodbye"}
+YES_WORDS = {"y", "yes", "yeah", "yep", "yup", "sure", "ok", "okay", "please", "yes please", "sounds good"}
+NO_WORDS = {"n", "no", "nope", "nah", "no thanks", "cancel"}
+SWAPS = 3  # at most this many "not sold here" swaps for one request
 HELP_WORDS = {"help", "?", "h", "examples"}
 CHAIN_WORDS = {"chains", "chain", "switch", "switch chain", "change chain"}
 
@@ -121,7 +128,7 @@ class Session:
         for example in EXAMPLES[:3]:
             self.io.tell(f"  {example}")
 
-    def order(self, request: str, picked_from_two: bool = False) -> None:
+    def order(self, request: str, picked_from_two: bool = False, swaps_left: int = SWAPS) -> None:
         try:
             understood = understand(request, self.report.chains, self.io, self.chain,
                                     make_client=self.make_client)
@@ -135,6 +142,8 @@ class Session:
         if understood.error is not None:
             if understood.error.kind == "multiple_chains" and not picked_from_two:
                 self.choose_one_of(request, understood.error.chains)
+            elif understood.error.kind == "item_not_on_menu" and swaps_left > 0:
+                self.not_sold_here(request, understood.error, swaps_left)
             else:
                 self.request_error(understood.error)
             return
@@ -179,11 +188,8 @@ class Session:
             why = f" ({error.explain})" if error.explain else ""
             self.io.tell(f"That asks for things that can't all be true{why}. Which did you mean? Try it again.")
         elif error.kind == "item_not_on_menu":
-            chain = self._name(error.chain)
-            self.io.tell(f"{chain} doesn't sell {error.item_text}.")
-            if error.fallback_category:
-                self.io.tell(f'To look for any {error.fallback_category} there instead, try "any '
-                             f'{error.fallback_category} at {chain}".')
+            self.io.tell(f"{self._name(error.chain)} doesn't sell {error.item_text} either. "
+                         "Try your request again in other words.")
 
     # ------------------------------------------------------------- chains --
 
@@ -257,6 +263,41 @@ class Session:
         # A self-correction to one chain, which the prompt reads as that chain only (task 2.3).
         self.order(f"{request} ... actually, just {self._name(chain_id)}", picked_from_two=True)
 
+    # ----------------------------------------------------- not sold here --
+
+    def yes_or_no(self, question: str) -> bool:
+        """Reads yes or no. Enter, cancel and end of input count as no."""
+        while True:
+            answer = self.io.ask(question)
+            if answer is None:
+                return False
+            text = answer.strip().lower().rstrip(".!")
+            if text in YES_WORDS:
+                return True
+            if not text or text in NO_WORDS:
+                return False
+            self.io.tell('  Please answer "yes" or "no".')
+
+    def not_sold_here(self, request: str, error, swaps_left: int) -> None:
+        """Task 1.4: the chain doesn't sell an item the request names. Offer
+        the closest category on its menu; on yes, read the request again with
+        the item swapped for "any <category>"."""
+        chain = self.report.chain(error.chain)
+        category = closest_category(error.item_text, chain, self.report.chains, error.fallback_category)
+        self.io.tell(f"{chain.name} doesn't sell {error.item_text}.")
+        if category is None:
+            kinds = ", ".join(chain.categories)
+            self.io.tell(f"It has nothing like it either (its menu has: {kinds}). Try asking for something else.")
+            return
+        if not self.yes_or_no(f"Search for any {category} at {chain.name} instead? (yes/no) "):
+            self.io.tell("OK. Ask for something else whenever you're ready.")
+            return
+        # The error reply carries no target, so the request is read again
+        # with the swap said outright; the rest of it (budget, other items)
+        # stays as the customer asked.
+        swapped = f"{request} ... make that any {category} instead of the {error.item_text}, at {chain.name}"
+        self.order(swapped, picked_from_two=True, swaps_left=swaps_left - 1)
+
     # ------------------------------------------------------------ results --
 
     def _name(self, chain_id: str) -> str:
@@ -305,6 +346,35 @@ class Session:
         if not result.get("all_single_items") and result.get("savings_cents", 0) > 0:
             self.io.tell(f"Ordered one at a time it would cost {money(result['separately_cents'])}, "
                          f"so this saves {money(result['savings_cents'])}.")
+
+
+def _key(text: str) -> str:
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", text.lower().replace("'", "")).split())
+
+
+def closest_category(item_text: str, chain, chains: list, llm_guess: str | None = None) -> str | None:
+    """The category to search instead of an item `chain` doesn't sell (task
+    1.4). Every item in the data files has a category, so this is a lookup,
+    not a guess: the item is found on any loaded menu (by name or id, or as a
+    whole word in exactly one kind of item's names: "Frosty" is Wendy's
+    Chocolate Frosty, a dessert), and its category is used if `chain` has
+    it. Only for an item on no menu at all is the LLM's suggestion used.
+    None when `chain` has nothing like it."""
+    key = _key(item_text)
+    singular = re.sub(r"(?<=[a-z])s$", "", key)
+    exact, inside = set(), set()
+    for menu in chains:
+        for item in menu.items:
+            names = {_key(item["name"]), _key(item["id"].replace("_", " "))}
+            if key in names or singular in names:
+                exact.add(item["category"])
+            elif any(re.search(rf"\b{re.escape(word)}\b", name) for name in names for word in {key, singular}):
+                inside.add(item["category"])
+    found = exact or (inside if len(inside) == 1 else set())
+    if found:
+        matches = [c for c in chain.categories if c in found]
+        return matches[0] if matches else None
+    return llm_guess if llm_guess in chain.categories else None
 
 
 def run(report: engine.StartupReport, data_folder=engine.DEFAULT_DATA_FOLDER, io=None) -> int:

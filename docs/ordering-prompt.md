@@ -51,7 +51,7 @@ Commands work in any capitals and with a trailing period ("Quit.").
    | Isn't about food ("what's the weather?") | I couldn't find an order in that, with examples |
    | Names a chain it has no menu for | It doesn't have a menu for it, that it plans one chain at a time, and the numbered list of chains it covers |
    | Contradicts itself | Which part it can't make true, and to try again |
-   | Names an item the chain doesn't sell | That chain doesn't sell it, and how to ask for any of that kind instead (task 1.4 will ask directly) |
+   | Names an item the chain doesn't sell | That chain doesn't sell it, and whether to search the closest category instead (task 1.4, below) |
 
 3. **Picking the chain** (task 1.3, below).
 4. **The chain is remembered.** After a request for McDonald's, "and a large
@@ -104,6 +104,35 @@ Chain names can be written many ways ("Mickey D's", "McD", "BK"). Each
 chain's data file has a list of nicknames: the LLM maps names onto them, and
 the numbered list accepts them too.
 
+## Items the chain doesn't sell (task 1.4)
+
+When a request names an item the chain doesn't sell, ComboBite says so and
+asks whether to search the closest category on that menu instead:
+
+```
+> a Big Mac at Wendy's
+Wendy's doesn't sell Big Mac.
+Search for any burger at Wendy's instead? (yes/no) yes
+Looking for: Wendy's, any burger
+```
+
+- **The closest category is a lookup, not a guess** (the workbook's risk for
+  this task). Every item in the data files has a category, so the item is
+  found on any loaded menu (by name, as a plural, or as a whole word in one
+  kind of item's names: "Frosty" is Wendy's Chocolate Frosty, a dessert) and
+  its category is used if the chain has it. Only an item on no menu at all
+  ("Mountain Dew") uses the LLM's suggestion. When the chain has nothing like
+  it (a Whopper at Taco Bell, which has no burgers), ComboBite says so and
+  offers nothing.
+- **Yes** (`y`, `sure`, `ok`...) reads the request again with the swap said
+  outright ("... make that any burger instead of the Big Mac, at Wendy's"),
+  so the rest of it (the budget, other items) stays as asked. The LLM's "not
+  on the menu" answer carries no target, so this is how the swap reaches
+  the full request.
+- **No** (`n`, Enter, `cancel`, or end of input) searches nothing.
+- Anything else is asked again. Two items not sold are asked about one at a
+  time, at most three per request.
+
 If the search goes wrong (the engine is missing, or a search takes over 60
 seconds), ComboBite says so and the prompt carries on.
 
@@ -121,3 +150,10 @@ workbook's test: no chain (by number, name and nickname, and a chain without
 that food or size), a bad number, an unknown chain, two chains (picking,
 only the named ones, cancelling), and switching chains mid-session, plus the
 `chains` command.
+
+`frontend/tests/test_not_sold.py` covers task 1.4, following the workbook's
+test: four mismatched requests (a Big Mac at Wendy's, a Frosty at
+McDonald's, a McCrispy at Burger King, and Baconators at Taco Bell, which
+has no burgers), each answered yes and no, plus unclear answers, keeping
+the rest of the request, two items in a row, and the lookup itself for
+every item on every chain.

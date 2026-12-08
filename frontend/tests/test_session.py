@@ -149,8 +149,6 @@ def test_no_chain_yet():
      ["I don't have a menu for Chick-fil-A.", "one chain at a time"]),
     ('{"error": "contradiction", "explain": "at least 800 calories but at most 600"}',
      ["can't all be true (at least 800 calories but at most 600)"]),
-    ('{"error": "item_not_on_menu", "chain": "wendys", "item_text": "Big Mac", "fallback_category": "burger"}',
-     ["Wendy's doesn't sell Big Mac.", 'try "any burger at Wendy\'s"']),
 ])
 def test_request_errors(reply, words):
     _, io, _, _ = session(["something"], [reply])
