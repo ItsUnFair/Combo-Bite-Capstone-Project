@@ -293,6 +293,45 @@ CaseReport run_case(const json& test_case, const std::map<std::string, Chain>& c
             fail(with_commas(p.calories) + " calories, expected " + with_commas(expected.at("calories").get<int>()));
         else if (!got_problem.empty())
             fail("the engine's order doesn't meet the target: " + got_problem);
+    } else if (want == "no_valid_order" && expected.contains("nearest")) {
+        // Task 3.6: the nearest alternatives, by which limit was dropped,
+        // their totals, and (for a "most calories" search) their calories.
+        const json& listed = expected.at("nearest");
+        std::string why;
+        if (listed.size() != got.nearest.size())
+            why = "expected " + std::to_string(listed.size()) + " nearest alternative(s), the engine found " +
+                  std::to_string(got.nearest.size());
+        for (std::size_t i = 0; why.empty() && i < listed.size(); ++i) {
+            const std::string dropped = listed[i].at("dropped");
+            const auto alt = std::find_if(got.nearest.begin(), got.nearest.end(), [&](const NearestAlternative& a) {
+                return dropped_name(a.dropped) == dropped;
+            });
+            if (alt == got.nearest.end()) {
+                why = "no nearest alternative without the " + dropped;
+                continue;
+            }
+            const PricedOrder& n = alt->order().priced;
+            const Cents want_total = listed[i].at("total_cents");
+            if (n.total_cents != want_total)
+                why = "nearest without the " + dropped + ": total " + format_money(n.total_cents) + ", expected " +
+                      format_money(want_total);
+            else if (alt->relaxed.goal == Goal::MostCalories && listed[i].contains("calories") &&
+                     n.calories != listed[i].at("calories").get<int>())
+                why = "nearest without the " + dropped + ": " + with_commas(n.calories) + " calories, expected " +
+                      with_commas(listed[i].at("calories").get<int>());
+        }
+        if (!why.empty()) {
+            fail(why);
+            // Show what the engine found instead.
+            report.details.push_back("The engine's nearest alternatives:");
+            for (const auto& a : got.nearest)
+                report.details.push_back("  without the " + dropped_name(a.dropped) + ": " +
+                                         format_money(a.order().priced.total_cents) + ", " +
+                                         with_commas(a.order().priced.calories) + " cal");
+            if (got.nearest.empty()) report.details.push_back("  (none)");
+            report.details.push_back("Check the hand calculation, or the rules in docs/optimizer-rules.md.");
+            return report;
+        }
     }
     if (report.outcome != CaseOutcome::Failed) {
         report.outcome = CaseOutcome::Passed;

@@ -38,6 +38,9 @@ checks the answer. A case:
     better than the expected one.
   - *This looks like a bug in the optimizer*: the expected order meets the
     target and is better than what the engine found.
+- with no valid order, also checks the **nearest alternatives** when the case
+  lists them (task 3.6): the same limits dropped, the same totals, and the
+  same calories for a "most calories" search.
 - is **stale** when it names a chain, item, size, combo, bundle, upsize,
   add-on or choice that's no longer in the data. Stale cases are listed
   separately and don't count as failures; rewrite them.

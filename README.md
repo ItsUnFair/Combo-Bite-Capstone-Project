@@ -59,7 +59,9 @@ combobite-engine candidates --case mcd_two_big_mac_meals
 
 To find the best order for a target, within its budget and calorie limits
 (task 3.3), with the next-best different order and what the same items cost
-one at a time (task 3.5). `--json` prints the result for other programs:
+one at a time (task 3.5). When nothing fits, it lists the nearest
+alternatives with one limit dropped, such as "$8.59, $3.59 over your budget"
+(task 3.6). `--json` prints the result for other programs:
 
 ```
 combobite-engine solve <target file> [--data <folder>] [--json]

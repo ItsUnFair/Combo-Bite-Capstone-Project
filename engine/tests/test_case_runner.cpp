@@ -86,6 +86,19 @@ void test_wrong_hand_calculation(const CaseFile& file) {
           "'no valid order' when the engine finds one: fails");
     check(has_text(n.details, "looks wrong"), "'no valid order' when the engine finds one: blames the case");
 
+    // Task 3.6: a wrong nearest alternative fails, and the report shows
+    // what the engine found.
+    json near = find_case(file, "mcd_1500_calories_for_5");
+    near["expected"]["nearest"][0]["total_cents"] = 799;
+    const CaseReport w = run_case(near, file.chains);
+    check(w.outcome == CaseOutcome::Failed && w.reason.find("nearest without the budget") != std::string::npos,
+          "a wrong nearest alternative fails");
+    check(has_text(w.details, "without the budget: $8.59"), "the report shows the engine's nearest alternatives");
+    near = find_case(file, "mcd_1500_calories_for_5");
+    near["expected"]["nearest"].erase(1);
+    check(run_case(near, file.chains).reason.find("expected 1 nearest alternative") != std::string::npos,
+          "a missing nearest alternative fails");
+
     // Most calories: the calories have to match too.
     json most = find_case(file, "tb_five_dollars_most_calories");
     most["expected"]["calories"] = 1300;

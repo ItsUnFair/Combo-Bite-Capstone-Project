@@ -75,6 +75,11 @@ the goal `most_calories`.
   used with its other choices. The number left out is reported.
 - If it doesn't, those items are allowed and the calorie total only counts the
   known values; it's marked incomplete.
+- `check-data` warns about every item size with no calorie data, so it's no
+  surprise when one is left out (task 6.4).
+- If leaving them out means nothing meets the target (say, a Double Stack
+  under 800 calories), the nearest alternatives below include the order
+  without the calorie limit, with its calories marked unknown.
 
 ## Picking the winner
 
@@ -83,13 +88,41 @@ the goal `most_calories`.
   ties.
 - Still tied: fewer things to order wins, and the other order is recorded as
   an equal-price alternative.
-- No order meets the target: the result is `no_valid_order` (task 3.6 then
-  looks for the nearest alternatives).
+- No order meets the target: the result is `no_valid_order`, with the nearest
+  alternatives (below).
 
 Equal-price alternatives are orders with the same total (and the same
 calories, for `most_calories`) as the winner. Up to 5 are kept. When two
 orders tie on price *and* number of things, the one found first wins, so
 the answer is always the same for the same menu.
+
+## When nothing meets the target: nearest alternatives (task 3.6)
+
+When no order meets every part of the target, the optimizer runs the same
+fast search again with one limit dropped at a time, and gives back each one
+that finds an order, with how far it misses the limit that was dropped:
+
+| Limit dropped | What it searches for | How far it misses |
+|---|---|---|
+| Budget | The cheapest order that meets everything else | Cents over the budget |
+| Calorie minimum | With a budget: the most calories within it. Without one: the cheapest order | Calories short |
+| Calorie maximum | The best order for the target's own goal | Calories over |
+| Both calorie limits | Only when the target has both, items were left out for having no calorie data, and the goal is `cheapest`: dropping one still leaves them out | (calories unknown) |
+
+They come back in that order, and only one limit is ever dropped from the
+original target. Wanted items are never dropped: they're what the customer
+asked for. When the order found has items with no calorie data, its calories
+are marked unknown instead of giving a miss.
+
+For example, "at least 1,500 calories for $5 or less" at McDonald's has no
+valid order. Without the budget, the cheapest way to 1,500 calories is the
+2 for $6 with two Big Macs plus a large Coke: $8.59 for 1,540 calories, $3.59
+over. Without the calorie minimum, the most calories for $5 is the $5 Meal
+Deal: 990 calories, 510 short.
+
+This was checked against a separate brute-force script on random requests
+with no valid order, and the fast and plain searches give the same
+alternatives.
 
 ## How the best order is found (tasks 3.3 and 3.4)
 
@@ -266,7 +299,7 @@ Each case:
 | `request` | What a customer might have typed. Only for reading; the target is what's tested. |
 | `checks` | Which of the `checks` it covers. |
 | `target` | The target, in the [target format](target-format.md). |
-| `expected` | `result` is `order`, `no_valid_order` or `too_many_items`. For an order: `total_cents`, `calories` (known calories only), `calories_complete`, `separately_cents`, `order`, and any `equal_price_alternatives`. |
+| `expected` | `result` is `order`, `no_valid_order` or `too_many_items`. For an order: `total_cents`, `calories` (known calories only), `calories_complete`, `separately_cents`, `order`, and any `equal_price_alternatives`. For no valid order, optionally `nearest`: the nearest alternatives in order, each with `dropped` (`budget`, `min_calories`, `max_calories` or `calorie_limits`), `total_cents`, `calories` and, if worked out, its `order`. |
 | `hand_calculation` | The working, step by step. |
 
 Lines in `order`:

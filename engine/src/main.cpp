@@ -281,6 +281,34 @@ int solve(const std::string& target_file, const std::string& case_id, std::strin
             return 0;
         case ResultKind::NoValidOrder:
             std::cout << "No order on this menu meets the target.\n";
+            // Task 3.6: the closest orders with one limit dropped.
+            if (!result.nearest.empty()) std::cout << "\nNearest alternatives:\n";
+            for (const auto& alt : result.nearest) {
+                const PricedOrder& n = alt.order().priced;
+                std::string label, miss;
+                switch (alt.dropped) {
+                    case DroppedLimit::Budget:
+                        label = "Without the budget";
+                        if (alt.miss) miss = format_money(*alt.miss) + " over your " + format_money(*target.max_price_cents) + " budget";
+                        break;
+                    case DroppedLimit::MinCalories:
+                        label = target.max_price_cents ? "Most calories within the budget" : "Without the calorie minimum";
+                        if (alt.miss) miss = with_commas(*alt.miss) + " cal short of " + with_commas(*target.min_calories);
+                        break;
+                    case DroppedLimit::MaxCalories:
+                        label = "Without the calorie maximum";
+                        if (alt.miss) miss = with_commas(*alt.miss) + " cal over " + with_commas(*target.max_calories);
+                        break;
+                    case DroppedLimit::CalorieLimits: label = "Without the calorie limits"; break;
+                }
+                if (!alt.miss && alt.dropped != DroppedLimit::Budget) miss = "calories unknown: some items have no calorie data";
+                std::cout << "  " << label << ": " << format_money(n.total_cents) << ", " << calories_text(n)
+                          << (miss.empty() ? "" : " (" + miss + ")") << "\n    " << describe_candidate(alt.order().order)
+                          << '\n';
+            }
+            if (result.nearest.empty() &&
+                (target.max_price_cents || target.min_calories || target.max_calories))
+                std::cout << "Dropping one limit at a time doesn't help either.\n";
             break;
         case ResultKind::Order: {
             const PricedOrder& p = result.best->priced;

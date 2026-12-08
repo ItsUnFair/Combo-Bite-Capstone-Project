@@ -12,6 +12,7 @@
 // The rules are in docs/optimizer-rules.md.
 #pragma once
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -63,6 +64,32 @@ struct OrderNotes {
     bool upsized = false;
 };
 
+struct OptimizeResult;
+
+// Which limit a nearest alternative leaves out (task 3.6).
+enum class DroppedLimit {
+    Budget,         // the cheapest order that meets everything else
+    MinCalories,    // with a budget, the most calories within it; otherwise the cheapest
+    MaxCalories,    // the best order for the same goal without the calorie maximum
+    CalorieLimits,  // both calorie limits, when items were left out for having no calorie data
+};
+
+// When nothing meets the target, the search runs again with one limit
+// dropped at a time. Each one that finds an order is a nearest alternative.
+struct NearestAlternative {
+    DroppedLimit dropped = DroppedLimit::Budget;
+    Target relaxed;  // the target that was searched
+    // That search's result; its best order is the alternative. (Shared, so
+    // the things the order points to stay alive with it.)
+    std::shared_ptr<const OptimizeResult> search;
+    // How far the order misses the dropped limit: cents over the budget,
+    // calories short of the minimum, or calories over the maximum. Not set
+    // when the calories aren't known (items with no calorie data).
+    std::optional<long long> miss;
+
+    const ScoredOrder& order() const;
+};
+
 struct OptimizeResult {
     ResultKind kind = ResultKind::NoValidOrder;
     std::optional<ScoredOrder> best;
@@ -73,6 +100,10 @@ struct OptimizeResult {
     std::optional<ScoredOrder> next_best;
     OrderNotes notes;                       // about `best`
     std::vector<ScoredOrder> alternatives;  // same price as best (and same calories for "most calories")
+    // Only when kind is NoValidOrder (task 3.6): the closest orders with one
+    // limit dropped, in the order budget, calorie minimum, calorie maximum,
+    // calorie limits. Empty when dropping a limit doesn't help either.
+    std::vector<NearestAlternative> nearest;
     std::vector<std::string> left_out;      // item sizes skipped for having no calorie data
     long long candidates_checked = 0;       // candidate orders priced and checked against the limits
     long long within_limits = 0;            // of those, how many met the budget and calorie limits
@@ -124,6 +155,10 @@ struct OptimizeOptions {
     // speed target needs far fewer (the most is about 200,000). The plain
     // search can take hours on big requests, so comparisons set their own.
     long long max_partial_orders = 50'000'000;
+    // When nothing meets the target, look for the nearest alternatives
+    // (task 3.6). The searches for them turn this off, so a limit is never
+    // dropped from an already relaxed target.
+    bool find_nearest = true;
 };
 
 // Finds the best order for the target. Throws std::invalid_argument when
@@ -144,7 +179,20 @@ struct OptimizeOptions {
 // Prices and calories never go down as things are added, so none of these
 // cuts can skip the best order; the plain search (options.prune = false)
 // and a brute-force script give the same answers.
+//
+// When no order meets the target, it searches again with one limit dropped
+// at a time (the same fast search) and returns what it finds in `nearest`:
+//   - without the budget: the cheapest order that meets everything else;
+//   - without the calorie minimum: with a budget, the most calories within
+//     it ("990 calories for $5, 510 short"); otherwise the cheapest order;
+//   - without the calorie maximum: the best order for the same goal;
+//   - without either calorie limit, when the target has both and items were
+//     left out for having no calorie data.
 OptimizeResult optimize(const Chain& chain, const Target& target, const OptimizeOptions& options = {});
+
+// A short name for the dropped limit: "budget", "min_calories",
+// "max_calories" or "calorie_limits" (used in the JSON).
+std::string dropped_name(DroppedLimit dropped);
 
 // The result as JSON, in the same shape as "expected" in
 // tests/optimizer_cases.json:

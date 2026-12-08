@@ -400,9 +400,86 @@ private:
 
 }  // namespace
 
+const ScoredOrder& NearestAlternative::order() const { return *search->best; }
+
+std::string dropped_name(DroppedLimit dropped) {
+    switch (dropped) {
+        case DroppedLimit::Budget: return "budget";
+        case DroppedLimit::MinCalories: return "min_calories";
+        case DroppedLimit::MaxCalories: return "max_calories";
+        case DroppedLimit::CalorieLimits: return "calorie_limits";
+    }
+    return "";
+}
+
+namespace {
+
+// Task 3.6: nothing met the target, so search again with one limit dropped
+// at a time, using the same fast search.
+void find_nearest(const Chain& chain, const Target& target, const OptimizeOptions& options, OptimizeResult& result) {
+    OptimizeOptions once = options;
+    once.find_nearest = false;  // never drop a second limit
+
+    auto attempt = [&](DroppedLimit dropped, Target relaxed) {
+        auto search = std::make_shared<OptimizeResult>(optimize(chain, relaxed, once));
+        result.gave_up = result.gave_up || search->gave_up;
+        if (search->kind != ResultKind::Order) return;
+        const PricedOrder& p = search->best->priced;
+        NearestAlternative alt;
+        alt.dropped = dropped;
+        // How far it misses the limit that was dropped. Calories are only
+        // known when the relaxed search still used calories (so items with
+        // no calorie data were left out) or the total is complete anyway.
+        switch (dropped) {
+            case DroppedLimit::Budget: alt.miss = p.total_cents - *target.max_price_cents; break;
+            case DroppedLimit::MinCalories:
+                if (p.calories_complete) alt.miss = static_cast<long long>(*target.min_calories) - p.calories;
+                break;
+            case DroppedLimit::MaxCalories:
+                if (p.calories_complete) alt.miss = static_cast<long long>(p.calories) - *target.max_calories;
+                break;
+            case DroppedLimit::CalorieLimits: break;
+        }
+        alt.relaxed = std::move(relaxed);
+        alt.search = std::move(search);
+        result.nearest.push_back(std::move(alt));
+    };
+
+    if (target.max_price_cents) {
+        Target relaxed = target;
+        relaxed.max_price_cents.reset();
+        relaxed.goal = Goal::Cheapest;  // what it would take: the cheapest order that fits the rest
+        attempt(DroppedLimit::Budget, relaxed);
+    }
+    if (target.min_calories) {
+        Target relaxed = target;
+        relaxed.min_calories.reset();
+        // With a budget: the most calories it buys. Without: the cheapest.
+        relaxed.goal = target.max_price_cents ? Goal::MostCalories : Goal::Cheapest;
+        attempt(DroppedLimit::MinCalories, relaxed);
+    }
+    if (target.max_calories) {
+        Target relaxed = target;
+        relaxed.max_calories.reset();
+        attempt(DroppedLimit::MaxCalories, relaxed);
+    }
+    // Both calorie limits, when items were left out for having no calorie
+    // data: dropping just one still leaves them out.
+    if (target.min_calories && target.max_calories && !result.left_out.empty() &&
+        target.goal == Goal::Cheapest) {
+        Target relaxed = target;
+        relaxed.min_calories.reset();
+        relaxed.max_calories.reset();
+        attempt(DroppedLimit::CalorieLimits, relaxed);
+    }
+}
+
+}  // namespace
+
 OptimizeResult optimize(const Chain& chain, const Target& target, const OptimizeOptions& options) {
     OptimizeResult result;
     Search(chain, target, options, result).run();
+    if (result.kind == ResultKind::NoValidOrder && options.find_nearest) find_nearest(chain, target, options, result);
     return result;
 }
 
@@ -452,6 +529,29 @@ nlohmann::json result_to_json(const OptimizeResult& result) {
         } else {
             j["next_best"] = nullptr;
         }
+    }
+    if (result.kind == ResultKind::NoValidOrder) {
+        // Task 3.6: the nearest alternatives.
+        json nearest = json::array();
+        for (const auto& alt : result.nearest) {
+            const PricedOrder& n = alt.order().priced;
+            json a = {{"dropped", dropped_name(alt.dropped)},
+                      {"goal", alt.relaxed.goal == Goal::MostCalories ? "most_calories" : "cheapest"},
+                      {"total_cents", n.total_cents},
+                      {"calories", n.calories},
+                      {"calories_complete", n.calories_complete},
+                      {"order", candidate_to_json(alt.order().order)}};
+            if (alt.miss) {
+                switch (alt.dropped) {
+                    case DroppedLimit::Budget: a["over_budget_cents"] = *alt.miss; break;
+                    case DroppedLimit::MinCalories: a["calories_short"] = *alt.miss; break;
+                    case DroppedLimit::MaxCalories: a["calories_over"] = *alt.miss; break;
+                    case DroppedLimit::CalorieLimits: break;
+                }
+            }
+            nearest.push_back(a);
+        }
+        j["nearest"] = nearest;
     }
     j["left_out"] = result.left_out;
     j["candidates_checked"] = result.candidates_checked;

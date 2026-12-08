@@ -1,4 +1,6 @@
 // Task 3.3 tests: budget and calorie limits, and choosing the best order.
+// Task 3.6 tests: the nearest alternatives when nothing meets the target,
+// worked out by hand and with a separate brute-force script.
 // Task 3.5 tests: the next-best different order and the facts for the
 // explanation, checked by hand on a few cases and, for every case, against
 // the rules (different order, not better than the best, meets the target).
@@ -248,6 +250,83 @@ void test_next_best(const fs::path& project) {
     check(with_next >= 30, "most cases have a next best (" + std::to_string(with_next) + ")");
 }
 
+const NearestAlternative* nearest_without(const OptimizeResult& r, DroppedLimit dropped) {
+    for (const auto& alt : r.nearest)
+        if (alt.dropped == dropped) return &alt;
+    return nullptr;
+}
+
+void test_nearest(const fs::path& project) {
+    const OptimizerCases cases = load_optimizer_cases(project);
+
+    // 1,500 calories for $5 at McDonald's: impossible. Without the budget,
+    // the cheapest way to 1,500: 2 for $6 (two Big Macs, 1,160) + large Coke
+    // (380) = $8.59, 1,540 cal, $3.59 over. Without the minimum, the most
+    // calories for $5: the $5 Meal Deal, 990, 510 short.
+    OptimizeResult r = solve_case(cases, "mcd_1500_calories_for_5");
+    check(r.kind == ResultKind::NoValidOrder && r.nearest.size() == 2, "1,500 cal for $5: two nearest alternatives");
+    const NearestAlternative* budget = nearest_without(r, DroppedLimit::Budget);
+    check(budget && budget->order().priced.total_cents == 859 && budget->order().priced.calories == 1540 &&
+              budget->miss == 359,
+          "without the budget: $8.59, 1,540 cal, $3.59 over");
+    check(budget && budget->relaxed.goal == Goal::Cheapest && !budget->relaxed.max_price_cents &&
+              budget->relaxed.min_calories == 1500,
+          "without the budget: searched for the cheapest order that keeps the calorie minimum");
+    const NearestAlternative* calories = nearest_without(r, DroppedLimit::MinCalories);
+    check(calories && calories->order().priced.total_cents == 500 && calories->order().priced.calories == 990 &&
+              calories->miss == 510 && calories->relaxed.goal == Goal::MostCalories,
+          "without the minimum: the most calories for $5, 990, 510 short");
+
+    // A cookie under 500 calories: the cookie has no calorie data, so it's
+    // left out. Without the maximum it's $1.19, calories unknown.
+    r = solve_case(cases, "sample_cookie_with_calorie_limit");
+    const NearestAlternative* cookie = nearest_without(r, DroppedLimit::MaxCalories);
+    check(r.nearest.size() == 1 && cookie && cookie->order().priced.total_cents == 119 && !cookie->miss &&
+              !cookie->order().priced.calories_complete,
+          "cookie: $1.19 without the calorie maximum, calories unknown");
+
+    // The sample trio is 1,070 calories however it's bought, and the combo
+    // ($8.49) is its cheapest order.
+    json t = trio();
+    t["max_price_cents"] = 848;
+    r = optimize(cases.chains.at("sample_burger"), make_target(t));
+    const NearestAlternative* cent = nearest_without(r, DroppedLimit::Budget);
+    check(cent && cent->order().priced.total_cents == 849 && cent->miss == 1, "budget $8.48: the combo, 1 cent over");
+    t = trio();
+    t["max_calories"] = 1000;
+    r = optimize(cases.chains.at("sample_burger"), make_target(t));
+    const NearestAlternative* over = nearest_without(r, DroppedLimit::MaxCalories);
+    check(over && over->order().priced.total_cents == 849 && over->miss == 70, "1,000 cal maximum: the combo, 70 over");
+
+    // Both calorie limits and an item with no calorie data: dropping just
+    // one still leaves the Double Stack out, so both are dropped together.
+    json both = target_json("wendys", {wanted("double_stack")});
+    both["min_calories"] = 100;
+    both["max_calories"] = 800;
+    r = optimize(cases.chains.at("wendys"), make_target(both));
+    const NearestAlternative* no_limits = nearest_without(r, DroppedLimit::CalorieLimits);
+    check(r.kind == ResultKind::NoValidOrder && r.nearest.size() == 1 && no_limits &&
+              no_limits->order().priced.total_cents == 349,
+          "Double Stack with both calorie limits: $3.49 without them");
+
+    // No limits to drop, or an order was found: no nearest alternatives.
+    check(solve_case(cases, "mcd_big_mac_meal").nearest.empty(), "an order was found: no nearest alternatives");
+    OptimizeOptions off;
+    off.find_nearest = false;
+    check(optimize(cases.chains.at("sample_burger"), make_target(t), off).nearest.empty(),
+          "find_nearest = false: none");
+
+    // JSON.
+    const json j = result_to_json(solve_case(cases, "mcd_1500_calories_for_5"));
+    check(j.at("nearest").size() == 2 && j.at("nearest")[0].at("dropped") == "budget" &&
+              j.at("nearest")[0].at("over_budget_cents") == 359 && j.at("nearest")[1].at("calories_short") == 510 &&
+              j.at("nearest")[1].at("goal") == "most_calories",
+          "JSON: nearest alternatives with how far they miss");
+    const json c = result_to_json(solve_case(cases, "sample_cookie_with_calorie_limit"));
+    check(c.at("nearest")[0].at("dropped") == "max_calories" && !c.at("nearest")[0].contains("calories_over"),
+          "JSON: no calories_over when the calories aren't known");
+}
+
 void test_refusals(const Chain& sample) {
     check(optimize(sample, make_target(target_json("sample_burger", {wanted("cheeseburger", 11)}))).kind ==
               ResultKind::TooManyItems,
@@ -276,6 +355,17 @@ bool same_answer(const Target& target, const OptimizeResult& a, const OptimizeRe
     return !a.next_best || same_value(target, a.next_best->priced, b.next_best->priced);
 }
 
+// ... and for no valid order, the same nearest alternatives (task 3.6).
+bool same_nearest(const OptimizeResult& a, const OptimizeResult& b) {
+    if (a.nearest.size() != b.nearest.size()) return false;
+    for (std::size_t i = 0; i < a.nearest.size(); ++i) {
+        const auto& x = a.nearest[i];
+        const auto& y = b.nearest[i];
+        if (x.dropped != y.dropped || !same_value(x.relaxed, x.order().priced, y.order().priced)) return false;
+    }
+    return true;
+}
+
 void test_plain_search_agrees(const fs::path& project) {
     const OptimizerCases cases = load_optimizer_cases(project);
     OptimizeOptions plain;
@@ -291,6 +381,7 @@ void test_plain_search_agrees(const fs::path& project) {
         if (slow.gave_up) continue;
         ++compared;
         check(same_answer(target, fast, slow), c.at("id").get<std::string>() + ": fast and plain searches agree");
+        check(same_nearest(fast, slow), c.at("id").get<std::string>() + ": fast and plain nearest alternatives agree");
         check(fast.partial_orders <= slow.partial_orders,
               c.at("id").get<std::string>() + ": the fast search looks at no more orders than the plain one");
     }
@@ -373,6 +464,7 @@ void test_random_requests(const fs::path& project) {
         ++compared;
         if (fast.kind == ResultKind::Order) ++orders;
         check(same_answer(target, fast, slow), "random request " + std::to_string(n) + ": " + t.dump());
+        check(same_nearest(fast, slow), "random request " + std::to_string(n) + " (nearest): " + t.dump());
     }
     check(compared >= 100 && orders >= 50, "enough random requests compared (" + std::to_string(compared) + ", " +
                                                std::to_string(orders) + " with an order)");
@@ -472,6 +564,7 @@ int main(int argc, char** argv) {
         test_refusals(sample);
         test_impossible_requests(project);
         test_next_best(project);
+        test_nearest(project);
         test_optimizer_cases(project);
         test_plain_search_agrees(project);
         test_random_requests(project);

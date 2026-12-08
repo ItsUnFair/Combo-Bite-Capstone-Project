@@ -1,5 +1,5 @@
 {
-  "about": "Hand-calculated optimizer test cases (task 8.1). Each case is a target written directly in the target format (docs/target-format.md), so the LLM isn't involved, and the answer worked out by hand. The rules the answers follow are in docs/optimizer-rules.md. The optimizer test runner (task 8.2) sends every case through the real search; frontend/tests/test_optimizer_cases.py re-adds every expected order from the chain files to check the hand math and catch price changes.",
+  "about": "Hand-calculated optimizer test cases (task 8.1). Each case is a target written directly in the target format (docs/target-format.md), so the LLM isn't involved, and the answer worked out by hand. A case with no valid order can also list its nearest alternatives (task 3.6). The rules the answers follow are in docs/optimizer-rules.md. The optimizer test runner (task 8.2) sends every case through the real search; frontend/tests/test_optimizer_cases.py re-adds every expected order from the chain files to check the hand math and catch price changes.",
   "data_folders": ["data/chains", "data/sample"],
   "checks": {
     "combo_beats_parts": "A combo or bundle is cheaper than the parts, sometimes even with an item the customer didn't ask for",
@@ -11,6 +11,7 @@
     "budget_only": "Budget-only targets (most calories, price breaks ties)",
     "calorie_goal": "A calorie limit changes the answer",
     "impossible": "No order meets the target",
+    "nearest": "Nothing meets the target, so the nearest alternatives with one limit dropped are given (task 3.6)",
     "no_calorie_data": "Items with no calorie data: left out when calories matter, allowed otherwise",
     "separate_is_cheapest": "Ordering separately is already cheapest",
     "item_cap": "The 10-item cap",
@@ -618,7 +619,7 @@
     {
       "id": "sample_cookie_with_calorie_limit",
       "request": "A cookie, under 500 calories",
-      "checks": ["no_calorie_data", "impossible"],
+      "checks": ["no_calorie_data", "impossible", "nearest"],
       "target": {
         "format_version": 1,
         "chain": "sample_burger",
@@ -629,10 +630,21 @@
         "items": [{"item": "cookie", "quantity": 1, "size": null, "add_ons": []}],
         "unsupported": []
       },
-      "expected": {"result": "no_valid_order"},
+      "expected": {
+        "result": "no_valid_order",
+        "nearest": [
+          {
+            "dropped": "max_calories",
+            "total_cents": 119,
+            "calories": 0,
+            "order": [{"item": "cookie", "size": "regular", "quantity": 1}]
+          }
+        ]
+      },
       "hand_calculation": [
         "The target has a calorie limit, so items with no calorie data are left out",
-        "The cookie is the only thing that matches, so there is no valid order"
+        "The cookie is the only thing that matches, so there is no valid order",
+        "Nearest without the calorie maximum: the cookie alone, $1.19, calories unknown"
       ]
     },
     {
@@ -920,7 +932,7 @@
     {
       "id": "mcd_1500_calories_for_5",
       "request": "At least 1,500 calories for $5 or less",
-      "checks": ["impossible", "calorie_goal"],
+      "checks": ["impossible", "calorie_goal", "nearest"],
       "target": {
         "format_version": 1,
         "chain": "mcdonalds",
@@ -931,11 +943,35 @@
         "items": [],
         "unsupported": []
       },
-      "expected": {"result": "no_valid_order"},
+      "expected": {
+        "result": "no_valid_order",
+        "nearest": [
+          {
+            "dropped": "budget",
+            "total_cents": 859,
+            "calories": 1540,
+            "order": [
+              {
+                "bundle": "two_for_six",
+                "quantity": 1,
+                "contents": [
+                  {"role": "pick", "item": "big_mac", "size": "regular"},
+                  {"role": "pick", "item": "big_mac", "size": "regular"}
+                ]
+              },
+              {"item": "coca_cola", "size": "large", "quantity": 1}
+            ]
+          },
+          {"dropped": "min_calories", "total_cents": 500, "calories": 990}
+        ]
+      },
       "hand_calculation": [
         "Most calories for $5.00: the $5 Meal Deal at 990 calories",
         "Singles for $5: 2 hamburgers $4.78 = 500 calories; nothing else gets close",
-        "1,500 can't be reached, so there is no valid order"
+        "1,500 can't be reached, so there is no valid order",
+        "Nearest without the budget (cheapest way to 1,500 calories): 2 for $6 with two Big Macs (1,160 cal) + large Coke (380 cal, $2.59) = $8.59 for 1,540 calories, $3.59 over",
+        "Nothing cheaper gets there: the $5 Meal Deal (990) would need 510+ more calories for under $3.59, and no single item has that many",
+        "Nearest without the calorie minimum (most calories for $5): the $5 Meal Deal, 990 calories, 510 short"
       ]
     },
     {
@@ -1355,7 +1391,7 @@
     {
       "id": "wendys_double_stack_calorie_limit",
       "request": "Double Stack, under 800 calories",
-      "checks": ["no_calorie_data", "impossible"],
+      "checks": ["no_calorie_data", "impossible", "nearest"],
       "target": {
         "format_version": 1,
         "chain": "wendys",
@@ -1366,10 +1402,21 @@
         "items": [{"item": "double_stack", "quantity": 1, "size": null, "add_ons": []}],
         "unsupported": []
       },
-      "expected": {"result": "no_valid_order"},
+      "expected": {
+        "result": "no_valid_order",
+        "nearest": [
+          {
+            "dropped": "max_calories",
+            "total_cents": 349,
+            "calories": 0,
+            "order": [{"item": "double_stack", "size": "regular", "quantity": 1}]
+          }
+        ]
+      },
       "hand_calculation": [
         "The target has a calorie limit and the Double Stack has no calorie data, so it's left out",
-        "Nothing else matches, so there is no valid order"
+        "Nothing else matches, so there is no valid order",
+        "Nearest without the calorie maximum: the Double Stack alone, $3.49, calories unknown"
       ]
     },
     {

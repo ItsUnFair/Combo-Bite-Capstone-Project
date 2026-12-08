@@ -52,6 +52,16 @@ bool same_answer(const Target& target, const OptimizeResult& a, const OptimizeRe
     return !a.next_best || same_order_value(target, a.next_best->priced, b.next_best->priced);
 }
 
+// ... and for no valid order, the same nearest alternatives (task 3.6).
+bool same_nearest(const OptimizeResult& a, const OptimizeResult& b) {
+    if (a.nearest.size() != b.nearest.size()) return false;
+    for (std::size_t i = 0; i < a.nearest.size(); ++i)
+        if (a.nearest[i].dropped != b.nearest[i].dropped ||
+            !same_order_value(a.nearest[i].relaxed, a.nearest[i].order().priced, b.nearest[i].order().priced))
+            return false;
+    return true;
+}
+
 std::string seconds_text(double s) {
     char text[32];
     if (s < 10) std::snprintf(text, sizeof text, "%.3fs", s);
@@ -119,7 +129,7 @@ SpeedReport run_speed_check(const std::vector<SpeedRequest>& requests, const std
             row.plain_orders = plain.partial_orders;
             row.plain_gave_up = plain.gave_up;
             row.plain_answer = answer_text(plain);
-            row.same_answer = same_answer(request.target, fast, plain);
+            row.same_answer = same_answer(request.target, fast, plain) && (plain.gave_up || same_nearest(fast, plain));
         } catch (const std::exception& e) {
             row.problem = e.what();
         }

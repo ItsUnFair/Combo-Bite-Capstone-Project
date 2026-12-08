@@ -296,6 +296,53 @@ def test_expected_answer_adds_up(case):
         check_meets_target(menu, target, other)
 
 
+def relaxed_target(target: dict, dropped: str) -> dict:
+    """The target with one limit dropped, the way the optimizer searches for
+    a nearest alternative (task 3.6, docs/optimizer-rules.md)."""
+    relaxed = dict(target)
+    if dropped == "budget":
+        relaxed["max_price_cents"] = None
+        relaxed["goal"] = "cheapest"
+    elif dropped == "min_calories":
+        relaxed["min_calories"] = None
+        relaxed["goal"] = "most_calories" if target["max_price_cents"] is not None else "cheapest"
+    elif dropped == "max_calories":
+        relaxed["max_calories"] = None
+    elif dropped == "calorie_limits":
+        relaxed["min_calories"] = relaxed["max_calories"] = None
+    else:
+        raise AssertionError(f"unknown dropped limit {dropped!r}")
+    return relaxed
+
+
+NEAREST_CASES = [c for c in CASES if "nearest" in c["expected"]]
+
+
+def test_some_cases_list_nearest_alternatives():
+    assert len(NEAREST_CASES) >= 3
+    assert all(c["expected"]["result"] == "no_valid_order" for c in NEAREST_CASES)
+
+
+@pytest.mark.parametrize("case", NEAREST_CASES, ids=[c["id"] for c in NEAREST_CASES])
+def test_nearest_alternatives_add_up(case):
+    """Each listed nearest alternative that gives its order costs what the
+    case says and meets the target with that one limit dropped."""
+    menu = Menu(CHAINS[case["target"]["chain"]])
+    order = ["budget", "min_calories", "max_calories", "calorie_limits"]
+    dropped = [alt["dropped"] for alt in case["expected"]["nearest"]]
+    assert dropped == sorted(dropped, key=order.index), "list them in the order budget, min, max, calorie limits"
+    for alt in case["expected"]["nearest"]:
+        relaxed = relaxed_target(case["target"], alt["dropped"])
+        if "order" not in alt:
+            continue
+        priced = price_order(menu, alt["order"])
+        assert priced.total == alt["total_cents"], (
+            f"{case['id']}: without the {alt['dropped']}, the order costs {priced.total} cents, "
+            f"but the case says {alt['total_cents']}")
+        assert priced.calories == alt["calories"]
+        check_meets_target(menu, relaxed, priced)
+
+
 def test_a_price_change_is_caught():
     """Raising a price must make the cases that use it stop adding up."""
     case = next(c for c in CASES if c["id"] == "mcd_big_mac_meal")
