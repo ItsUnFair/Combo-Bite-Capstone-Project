@@ -17,7 +17,7 @@ then explains why.
 | Front end | Python 3.10+ | `frontend/` | The `combobite` command, LLM request parsing, output and explanations |
 | Menu data | JSON | `data/` | One file per chain (`data/chains/`), plus a format example in `data/sample/` |
 | Test data | JSON | `tests/` | Target examples and parser sample requests shared by both halves |
-| Docs | Markdown | `docs/` | [Data file format](docs/data-format.md), [target format](docs/target-format.md), [price refresh](docs/price-refresh.md), [optimizer rules](docs/optimizer-rules.md), [LLM connection](docs/llm.md), [request prompt](docs/request-prompt.md), [reply checks](docs/reply-checks.md), [ignored parts](docs/ignored-parts.md) |
+| Docs | Markdown | `docs/` | [Data file format](docs/data-format.md), [target format](docs/target-format.md), [price refresh](docs/price-refresh.md), [optimizer rules](docs/optimizer-rules.md), [LLM connection](docs/llm.md), [request prompt](docs/request-prompt.md), [reply checks](docs/reply-checks.md), [ignored parts](docs/ignored-parts.md), [step-by-step questions](docs/step-by-step.md) |
 
 Chains covered: McDonald's, Wendy's, Burger King and Taco Bell. Their prices
 are national-average estimates until they're checked at one store; see
@@ -180,8 +180,8 @@ setx ANTHROPIC_API_KEY "paste-your-claude-key-here"   # optional backup
 combobite --check-llm
 ```
 
-Without a key, or without internet, everything except that one step still
-works. See [docs/llm.md](docs/llm.md).
+Without a key, or without internet, ComboBite asks a few short questions
+instead, and everything else works the same. See [docs/llm.md](docs/llm.md).
 
 To see the prompt a request turns into (built from menu names, never
 prices), or what the LLM answers:
@@ -199,6 +199,15 @@ again if it's wrong), plus what the customer is told was ignored, such as
 combobite --parse "two cheeseburgers and a large fries at mcdonalds"
 ```
 
+Without a key or internet, ComboBite asks four short questions instead
+(chain, items, budget, calories) and builds the same target from the
+answers. To try them on their own:
+
+```
+combobite --questions
+```
+
 See [docs/request-prompt.md](docs/request-prompt.md),
-[docs/reply-checks.md](docs/reply-checks.md) and
-[docs/ignored-parts.md](docs/ignored-parts.md).
+[docs/reply-checks.md](docs/reply-checks.md),
+[docs/ignored-parts.md](docs/ignored-parts.md) and
+[docs/step-by-step.md](docs/step-by-step.md).

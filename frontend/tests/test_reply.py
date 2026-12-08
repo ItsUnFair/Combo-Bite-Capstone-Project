@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from combobite import llm, prompt, reply
+from combobite import llm, prompt, questions, reply
 from combobite.cli import main, parse_request
 from combobite.engine import StartupReport
 from combobite.target import Target
@@ -272,13 +272,13 @@ def test_parse_prints_a_request_error(loaded, capsys):
 
 
 def test_parse_giving_up_points_to_the_questions(loaded, capsys):
-    assert parse_request(R, environ=KEY, transport=groq("nope", "still nope")) == 2
+    assert parse_request(R, environ=KEY, transport=groq("nope", "still nope"), io=questions.ScriptedIO([])) == 2
     captured = capsys.readouterr()
     assert "Call 2:" in captured.out and "after 2 tries" in captured.err and "step-by-step" in captured.err
 
 
 def test_parse_without_a_key(loaded, capsys):
-    assert parse_request(R, environ={}) == 2
+    assert parse_request(R, environ={}, io=questions.ScriptedIO([])) == 2
     assert "step-by-step" in capsys.readouterr().err
 
 

@@ -9,6 +9,7 @@ Working so far:
   combobite --show-prompt "<request>"        (task 2.3, prints what would be sent to the LLM)
   combobite --try-prompt "<request>"         (task 2.3, sends it and prints the LLM's reply)
   combobite --parse "<request>"              (task 2.4, the checked target, asking again if needed)
+  combobite --questions                      (task 2.6, the step-by-step questions used without the LLM)
 The real command loop and chain selection come in tasks 1.2 and 1.3.
 """
 
@@ -21,6 +22,7 @@ from pathlib import Path
 from combobite import __version__
 from combobite import ignored, llm
 from combobite import prompt as request_prompt
+from combobite import questions
 from combobite import reply as reply_checks
 from combobite.engine import (
     DEFAULT_DATA_FOLDER,
@@ -65,8 +67,12 @@ def build_parser() -> argparse.ArgumentParser:
     prompts.add_argument("--parse", metavar="REQUEST",
                          help="turn this request into a checked target: send it, check the reply against the menu, "
                               "and ask again if it's wrong")
+    prompts.add_argument("--questions", action="store_true",
+                         help="build a target from step-by-step questions, as ComboBite does when the LLM can't be "
+                              "used (no internet needed)")
     prompts.add_argument("--session-chain", metavar="ID",
-                         help="with --show-prompt, --try-prompt or --parse, the chain already picked (e.g. mcdonalds)")
+                         help="with --show-prompt, --try-prompt, --parse or --questions, the chain already picked "
+                              "(e.g. mcdonalds)")
     tests = parser.add_argument_group("developer tests (see tests/README.md)")
     tests.add_argument(
         "--test-optimizer",
@@ -94,8 +100,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.case and not args.test_optimizer:
         parser.error("--case only works with --test-optimizer")
-    if args.session_chain and not (args.show_prompt or args.try_prompt or args.parse):
-        parser.error("--session-chain only works with --show-prompt, --try-prompt or --parse")
+    if args.session_chain and not (args.show_prompt or args.try_prompt or args.parse or args.questions):
+        parser.error("--session-chain only works with --show-prompt, --try-prompt, --parse or --questions")
     if args.check_llm:
         return check_llm()
     if args.show_prompt is not None:
@@ -104,6 +110,8 @@ def main(argv: list[str] | None = None) -> int:
         return try_prompt(args.try_prompt, args.data, args.session_chain)
     if args.parse is not None:
         return parse_request(args.parse, args.data, args.session_chain)
+    if args.questions:
+        return ask_questions(args.data, args.session_chain)
     if args.test_optimizer:
         return run_test_optimizer(args.case)
     if args.check_data:
@@ -242,31 +250,54 @@ def _print_attempts(attempts) -> None:
             print(f"  Fixed here: {fix}.")
 
 
-def parse_request(request: str, data_folder=DEFAULT_DATA_FOLDER, session_chain=None, environ=None, **options) -> int:
+def _print_checked(target, how: str) -> None:
+    print(f"Checked target{how}:")
+    print(json.dumps(target.to_dict(), indent=2))
+
+
+def _questions_instead(problem, chains, request, session_chain, io) -> int:
+    """Task 2.6: the step-by-step questions after the LLM couldn't be used."""
+    print("Switching to step-by-step questions (task 2.6).", file=sys.stderr)
+    io = io or questions.ConsoleIO()
+    io.tell(f"{questions.why_not_llm(problem)} Let's do it step by step instead (type \"cancel\" to stop).")
+    mentioned = request_prompt.chains_mentioned(request, chains)
+    try:
+        target = questions.ask_questions(chains, io, session_chain, mentioned[0] if len(mentioned) == 1 else None)
+    except questions.Cancelled:
+        io.tell("Stopped.")
+        return 2
+    _print_checked(target, " (from the step-by-step questions)")
+    return 0
+
+
+def parse_request(request: str, data_folder=DEFAULT_DATA_FOLDER, session_chain=None, environ=None, io=None,
+                  **options) -> int:
     """`combobite --parse "<request>"` (task 2.4): the prompt, the LLM's reply,
     the reply checks and one more try if needed, then the checked target or
-    request error. 0 = an answer, 2 = ComboBite would ask step-by-step
-    questions instead (task 2.6)."""
+    request error. If the LLM can't be used, the step-by-step questions
+    (task 2.6). 0 = an answer, 2 = none (stopped, or nothing loaded)."""
     try:
         report = start_up(data_folder)
+        request_prompt.clean_request(request)
+    except (EngineNotFound, StartupProblem, ValueError) as problem:  # includes RequestTooLong
+        print(problem, file=sys.stderr)
+        return 2
+    try:
         client = llm.client_from_env(**({"environ": environ} if environ is not None else {}), **options)
         result = reply_checks.interpret(request, report.chains, client, session_chain)
-    except (EngineNotFound, StartupProblem, ValueError) as problem:  # includes RequestTooLong
+    except ValueError as problem:  # an unknown session chain
         print(problem, file=sys.stderr)
         return 2
     except llm.LLMUnavailable as problem:
         print(f"The LLM can't be used: {problem}", file=sys.stderr)
-        print("ComboBite would ask step-by-step questions instead (task 2.6).", file=sys.stderr)
-        return 2
+        return _questions_instead(problem, report.chains, request, session_chain, io)
     except reply_checks.CouldNotInterpret as problem:
         _print_attempts(problem.attempts)
         print(problem, file=sys.stderr)
-        print("ComboBite would ask step-by-step questions instead (task 2.6).", file=sys.stderr)
-        return 2
+        return _questions_instead(problem, report.chains, request, session_chain, io)
     _print_attempts(result.attempts)
     if result.target is not None:
-        print("Checked target:")
-        print(json.dumps(result.target.to_dict(), indent=2))
+        _print_checked(result.target, "")
         notes = ignored.notes(result.target.unsupported)
         if notes:
             print("What the customer is told was ignored (task 2.5):")
@@ -275,6 +306,26 @@ def parse_request(request: str, data_folder=DEFAULT_DATA_FOLDER, session_chain=N
     else:
         print(f"The request can't become a target ({result.error.kind}):")
         print(json.dumps(result.error.to_dict(), indent=2))
+    return 0
+
+
+def ask_questions(data_folder=DEFAULT_DATA_FOLDER, session_chain=None, io=None) -> int:
+    """`combobite --questions` (task 2.6): the step-by-step questions on their
+    own, as ComboBite asks them when the LLM can't be used. No internet needed."""
+    try:
+        report = start_up(data_folder)
+        if session_chain is not None and not any(c.id == session_chain for c in report.chains):
+            raise ValueError(f"the session chain '{session_chain}' isn't loaded")
+    except (EngineNotFound, StartupProblem, ValueError) as problem:
+        print(problem, file=sys.stderr)
+        return 2
+    io = io or questions.ConsoleIO()
+    try:
+        target = questions.ask_questions(report.chains, io, session_chain)
+    except questions.Cancelled:
+        io.tell("Stopped.")
+        return 2
+    _print_checked(target, " (from the step-by-step questions)")
     return 0
 
 

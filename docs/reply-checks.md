@@ -68,7 +68,8 @@ Reply again with exactly one JSON object that fixes these, following the same ru
 - **At most three calls** per request, whatever happens.
 
 When the LLM gives up or can't be reached (`USE_QUESTIONS_INSTEAD`), the
-front end asks step-by-step questions instead (task 2.6).
+front end asks step-by-step questions instead
+([step-by-step.md](step-by-step.md)).
 
 ## The test cases
 

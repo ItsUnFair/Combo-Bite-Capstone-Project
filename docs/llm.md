@@ -20,7 +20,8 @@ task 2.4.
   limit used up, key rejected, network blocked, down, unreadable answer or
   too slow), the same request goes to Claude.
 - **One key set:** that service alone.
-- **No key:** ComboBite asks step-by-step questions instead (task 2.6).
+- **No key:** ComboBite asks step-by-step questions instead
+  ([step-by-step.md](step-by-step.md)).
 
 Both share the same **10 seconds** (use case 2). With a backup set up, Groq
 gets at most 6 seconds so Claude always has at least 4. Groq usually answers
@@ -105,7 +106,8 @@ the reply, and adds 512 tokens of room for it.
 
 When a service can't be used, ComboBite says why in plain words. If the
 backup can't answer either, it gives both reasons and switches to short
-step-by-step questions (task 2.6) that build the same target without an LLM.
+step-by-step questions ([step-by-step.md](step-by-step.md)) that build the same
+target without an LLM.
 
 | What happened | What ComboBite says |
 |---|---|
