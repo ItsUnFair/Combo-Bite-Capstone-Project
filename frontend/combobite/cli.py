@@ -5,14 +5,17 @@ Working so far:
   combobite --check-data [--data <folder>]   (task 6.4, runs the C++ engine's checks)
   combobite --test-optimizer [--case <id>]   (task 8.2, runs the hand-calculated optimizer cases)
   combobite --refresh-prices --near <ZIP or address>   (pulls one store's prices per chain)
+  combobite --check-llm                      (task 2.2, checks Groq and the Claude backup)
 The real command loop and chain selection come in tasks 1.2 and 1.3.
 """
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
 from combobite import __version__
+from combobite import llm
 from combobite.engine import (
     DEFAULT_DATA_FOLDER,
     EngineNotFound,
@@ -42,6 +45,11 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="FOLDER",
         help=f"folder holding the chain data files (default: {DEFAULT_DATA_FOLDER})",
     )
+    parser.add_argument(
+        "--check-llm",
+        action="store_true",
+        help="check that the LLM answers: Groq (GROQ_API_KEY) and the Claude backup (ANTHROPIC_API_KEY); see docs/llm.md",
+    )
     tests = parser.add_argument_group("developer tests (see tests/README.md)")
     tests.add_argument(
         "--test-optimizer",
@@ -69,6 +77,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.case and not args.test_optimizer:
         parser.error("--case only works with --test-optimizer")
+    if args.check_llm:
+        return check_llm()
     if args.test_optimizer:
         return run_test_optimizer(args.case)
     if args.check_data:
@@ -84,6 +94,48 @@ def main(argv: list[str] | None = None) -> int:
             from_raw=args.from_raw,
         )
     return start(args.data)
+
+
+def check_llm(environ=None, **options) -> int:
+    """`combobite --check-llm` (task 2.2): sends each set-up service (Groq, then
+    the Claude backup) a tiny request that has no menu or customer data, and
+    says which answered. 0 = at least one did, 2 = none can be used (with the
+    reasons and what to do)."""
+    env = os.environ if environ is None else environ
+    clients = llm.clients_from_env(env, **options)
+    if not clients:
+        try:
+            llm.client_from_env(env)
+        except llm.LLMUnavailable as problem:
+            print(f"The LLM can't be used: {problem}", file=sys.stderr)
+        print("Without it, ComboBite will ask step-by-step questions instead (task 2.6).", file=sys.stderr)
+        return 2
+
+    working = 0
+    for i, client in enumerate(clients):
+        role = "main" if i == 0 else "backup"
+        try:
+            reply = llm.check_connection(client)
+        except llm.LLMUnavailable as problem:
+            print(f"{client.name} ({role}, {client.model}): can't be used. {problem}")
+            continue
+        working += 1
+        print(f"{client.name} ({role}): {reply.model} answered in {reply.seconds:.2f} seconds "
+              f"({reply.input_tokens} + {reply.output_tokens} tokens).")
+
+    names = [client.name for client in clients]
+    if "Groq" not in names:
+        print(f"Groq: not set up. It's free: get a key at console.groq.com and set {llm.GROQ_KEY_ENV_VAR}.")
+    if "Claude" not in names:
+        print(f"Claude: not set up (optional backup; set {llm.KEY_ENV_VAR} to add it).")
+
+    if working == 0:
+        print("The LLM can't be used right now.", file=sys.stderr)
+        print("Without it, ComboBite will ask step-by-step questions instead (task 2.6).", file=sys.stderr)
+        return 2
+    if len(clients) > 1:
+        print(f"ComboBite tries {names[0]} first and uses {names[1]} if {names[0]} can't answer.")
+    return 0
 
 
 def _names(names: list[str]) -> str:

@@ -17,7 +17,7 @@ then explains why.
 | Front end | Python 3.10+ | `frontend/` | The `combobite` command, LLM request parsing, output and explanations |
 | Menu data | JSON | `data/` | One file per chain (`data/chains/`), plus a format example in `data/sample/` |
 | Test data | JSON | `tests/` | Target examples and parser sample requests shared by both halves |
-| Docs | Markdown | `docs/` | [Data file format](docs/data-format.md), [target format](docs/target-format.md), [price refresh](docs/price-refresh.md), [optimizer rules](docs/optimizer-rules.md) |
+| Docs | Markdown | `docs/` | [Data file format](docs/data-format.md), [target format](docs/target-format.md), [price refresh](docs/price-refresh.md), [optimizer rules](docs/optimizer-rules.md), [LLM connection](docs/llm.md) |
 
 Chains covered: McDonald's, Wendy's, Burger King and Taco Bell. Their prices
 are national-average estimates until they're checked at one store; see
@@ -166,8 +166,19 @@ Drop `--dry-run` to save. Prices are only saved after they pass the data
 check, and a failed pull keeps the last good prices. See
 [docs/price-refresh.md](docs/price-refresh.md) for setup, cost and limits.
 
-## API key
+## LLM keys
 
-The front end will read the LLM API key from an environment variable (set
-up in task 2.2). Never put the key in a file inside this folder; `.env` and
-key files are already in `.gitignore`.
+Turning plain-English requests into searches uses an LLM (task 2.2):
+**Groq** first, which is free with no credit card, and **Claude** as an
+optional backup when Groq can't answer. Each key is read from an environment
+variable; never put a key in a file inside this folder (`.env` and key files
+are already in `.gitignore`). To set them up and check they work:
+
+```
+setx GROQ_API_KEY "paste-your-groq-key-here"
+setx ANTHROPIC_API_KEY "paste-your-claude-key-here"   # optional backup
+combobite --check-llm
+```
+
+Without a key, or without internet, everything except that one step still
+works. See [docs/llm.md](docs/llm.md).
