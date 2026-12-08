@@ -4,6 +4,7 @@ ComboBite greets the customer, lists the chains it has menus for, and asks
 what they're hungry for. Then it loops, reading one line at a time:
 
     help              example requests and how to quit
+    chains            the chains as a numbered list, to see or switch (task 1.3)
     quit / exit / q   leave (so do Ctrl+Z / Ctrl+D and Ctrl+C)
     a blank line      "I couldn't find an order in that" and example requests
     anything else     a food request: read by the LLM (or step-by-step
@@ -11,12 +12,14 @@ what they're hungry for. Then it loops, reading one line at a time:
                       "Looking for" line (task 1.5) with anything ignored
                       (task 2.5), then searched by the engine
 
-The chain from the last request is remembered for the next one, until the
-customer names a different chain.
+The chain is remembered for later requests until the customer names a
+different one (task 1.3). When a request names no chain and none is picked
+yet, the chains are shown as a numbered list to pick from; a request naming
+two chains gets a choice between them; a chain ComboBite has no menu for gets
+the list of chains it covers.
 
-Still to come in later tasks: picking a chain from a numbered list and the
-chain messages (1.3), offering a category for an item a chain doesn't sell
-(1.4), the order layout (4.1), the no-valid-order and missing-calorie
+Still to come in later tasks: offering a category for an item a chain
+doesn't sell (1.4), the order layout (4.1), the no-valid-order and missing-calorie
 messages (4.2), "Why this order" (5.1) and the full help text (10.2). The
 result printed here is a short readable version until then.
 """
@@ -25,13 +28,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from combobite import engine, ignored, llm
+import json
+import re
+
+from combobite import engine, ignored, llm, reply
 from combobite.prompt import RequestTooLong
-from combobite.questions import Cancelled, ConsoleIO, understand
+from combobite.questions import CANCEL_WORDS, BadAnswer, Cancelled, ConsoleIO, read_chain, understand
 from combobite.summary import looking_for, money
 
 QUIT_WORDS = {"quit", "exit", "q", "bye", "goodbye"}
 HELP_WORDS = {"help", "?", "h", "examples"}
+CHAIN_WORDS = {"chains", "chain", "switch", "switch chain", "change chain"}
 
 EXAMPLES = [
     "under $10, at least 600 calories at McDonald's",
@@ -89,6 +96,8 @@ class Session:
             return False
         if word in HELP_WORDS:
             self.show_help()
+        elif word in CHAIN_WORDS:
+            self.switch_chain()
         elif not text:
             self.no_order_found()
         else:
@@ -104,6 +113,7 @@ class Session:
         for example in EXAMPLES:
             self.io.tell(f"  {example}")
         self.io.tell(f"Chains: {_names([c.name for c in self.report.chains])}.")
+        self.io.tell('Type "chains" to see them as a list or switch to another one.')
         self.io.tell('To leave, type "quit" (or press Ctrl+Z then Enter; Ctrl+D on Mac and Linux).')
 
     def no_order_found(self) -> None:
@@ -111,7 +121,7 @@ class Session:
         for example in EXAMPLES[:3]:
             self.io.tell(f"  {example}")
 
-    def order(self, request: str) -> None:
+    def order(self, request: str, picked_from_two: bool = False) -> None:
         try:
             understood = understand(request, self.report.chains, self.io, self.chain,
                                     make_client=self.make_client)
@@ -123,17 +133,24 @@ class Session:
             return
 
         if understood.error is not None:
-            self.request_error(understood.error)
+            if understood.error.kind == "multiple_chains" and not picked_from_two:
+                self.choose_one_of(request, understood.error.chains)
+            else:
+                self.request_error(understood.error)
             return
         target = understood.target
         if target.chain is None:
-            names = _names([c.name for c in self.report.chains])
-            self.io.tell(f"Which chain should I look at? I have menus for {names}.")
-            self.io.tell("Type your request again with one of them in it.")
-            return
+            target = self.pick_chain_for(target)
+            if target is None:
+                return
         if target.chain != self.chain and self.chain is not None:
             self.io.tell(f"Switching to {self._name(target.chain)}.")
         self.chain = target.chain
+        if not target.items and target.max_price_cents is None and target.min_calories is None \
+                and target.max_calories is None:
+            # Only a chain ("wendys"): the customer is picking one.
+            self.io.tell(f"OK, {self._name(target.chain)}. What would you like?")
+            return
 
         self.io.tell(looking_for(target, self.report.chains))
         for note in ignored.notes(target.unsupported):
@@ -150,11 +167,14 @@ class Session:
         if error.kind == "not_food":
             self.no_order_found()
         elif error.kind == "unknown_chain":
-            self.io.tell(f"I don't have a menu for {error.chain_text}. I have menus for {names}.")
-            self.io.tell("I plan an order for one chain at a time.")
+            self.io.tell(f"I don't have a menu for {error.chain_text}. I plan an order for one chain at a time,")
+            self.io.tell("and these are the chains I have menus for:")
+            self.tell_chain_list()
+            self.io.tell("Try your request again with one of them.")
         elif error.kind == "multiple_chains":
             these = _names([self._name(c) for c in error.chains])
-            self.io.tell(f"I plan an order for one chain at a time. Which one: {these}?")
+            self.io.tell(f"I plan an order for one chain at a time, so I can't look at {these} together.")
+            self.io.tell(f"Try your request again with just one of them. I have menus for {names}.")
         elif error.kind == "contradiction":
             why = f" ({error.explain})" if error.explain else ""
             self.io.tell(f"That asks for things that can't all be true{why}. Which did you mean? Try it again.")
@@ -164,6 +184,78 @@ class Session:
             if error.fallback_category:
                 self.io.tell(f'To look for any {error.fallback_category} there instead, try "any '
                              f'{error.fallback_category} at {chain}".')
+
+    # ------------------------------------------------------------- chains --
+
+    def tell_chain_list(self, among: list | None = None) -> None:
+        chains = among or self.report.chains
+        for n, chain in enumerate(chains, 1):
+            current = "  (current)" if chain.id == self.chain else ""
+            self.io.tell(f"  {n}. {chain.name}{current}")
+
+    def pick_chain(self, question: str, among: list | None = None) -> str | None:
+        """Shows the chains as a numbered list and reads a number, name or
+        nickname. None when the customer presses Enter, types cancel, or
+        input ends."""
+        chains = among or self.report.chains
+        self.tell_chain_list(chains)
+        while True:
+            answer = self.io.ask(question)
+            if answer is None or answer.strip().lower() in CANCEL_WORDS or not answer.strip():
+                return None
+            try:
+                return read_chain(answer, chains)
+            except BadAnswer as problem:
+                self.io.tell(f"  {problem}")
+
+    def switch_chain(self) -> None:
+        """The `chains` command: see the chains, and switch if wanted."""
+        if self.chain:
+            self.io.tell(f"I'm looking at {self._name(self.chain)}. The chains I have menus for:")
+        else:
+            self.io.tell("The chains I have menus for:")
+        chain_id = self.pick_chain("Pick a number or name to switch (Enter to keep things as they are): ")
+        if chain_id is None or chain_id == self.chain:
+            return
+        self.chain = chain_id
+        self.io.tell(f"OK, {self._name(chain_id)}. What would you like?")
+
+    def pick_chain_for(self, target):
+        """A target with no chain (and none picked yet): the customer picks one
+        from the list, and the request is checked against that chain's menu
+        (reply checks, task 2.4). None when they don't pick."""
+        self.io.tell("Which chain should I look at?")
+        among = self.report.chains
+        while True:
+            chain_id = self.pick_chain("Pick a number or name (Enter to cancel): ", among)
+            if chain_id is None:
+                self.io.tell("OK, never mind.")
+                return None
+            raw = dict(target.to_dict(), chain=chain_id)
+            found = reply.check_reply(json.dumps({"target": raw}), request="", chains=self.report.chains,
+                                      menus_sent=[c.id for c in self.report.chains], session_chain=chain_id)
+            if found.ok and found.target is not None:
+                return found.target
+            chain = self.report.chain(chain_id)
+            missing = [e.category for e in target.items if e.category and e.category not in chain.categories]
+            if missing:
+                self.io.tell(f"{chain.name} doesn't have any {_names(missing)}. Pick another chain.")
+            else:
+                why = re.sub(r"^items\[\d+\]: ", "", (found.problems or ["that doesn't fit its menu"])[0])
+                self.io.tell(f"{chain.name} can't do that: {why} Pick another chain.")
+
+    def choose_one_of(self, request: str, chain_ids) -> None:
+        """A request naming two or more chains: pick one, and the request is
+        read again as being for that chain only."""
+        chains = [self.report.chain(c) for c in chain_ids if self.report.chain(c)]
+        these = _names([c.name for c in chains])
+        self.io.tell(f"I plan an order for one chain at a time, so I can't look at {these} together. Which one?")
+        chain_id = self.pick_chain("Pick a number or name (Enter to cancel): ", chains)
+        if chain_id is None:
+            self.io.tell("OK, never mind.")
+            return
+        # A self-correction to one chain, which the prompt reads as that chain only (task 2.3).
+        self.order(f"{request} ... actually, just {self._name(chain_id)}", picked_from_two=True)
 
     # ------------------------------------------------------------ results --
 

@@ -147,8 +147,6 @@ def test_no_chain_yet():
 @pytest.mark.parametrize("reply, words", [
     ('{"error": "unknown_chain", "chain_text": "Chick-fil-A"}',
      ["I don't have a menu for Chick-fil-A.", "one chain at a time"]),
-    ('{"error": "multiple_chains", "chains": ["mcdonalds", "wendys"]}',
-     ["one chain at a time. Which one: McDonald's and Wendy's?"]),
     ('{"error": "contradiction", "explain": "at least 800 calories but at most 600"}',
      ["can't all be true (at least 800 calories but at most 600)"]),
     ('{"error": "item_not_on_menu", "chain": "wendys", "item_text": "Big Mac", "fallback_category": "burger"}',

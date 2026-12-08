@@ -129,7 +129,9 @@ say it to a friend, such as "two cheeseburgers and a large fries at
 mcdonalds", and ComboBite shows how it understood it ("Looking for: ...") and
 the cheapest order. Type another request, `help` for examples, or `quit` (or
 press Ctrl+Z then Enter on Windows, Ctrl+D on Mac and Linux) to leave. The
-chain from your last request is used until you name another. See
+chain from your last request is used until you name another; if you haven't
+named one yet, ComboBite lists them by number to pick from, and `chains`
+shows the list any time. See
 [docs/ordering-prompt.md](docs/ordering-prompt.md).
 
 ## Check the menu data

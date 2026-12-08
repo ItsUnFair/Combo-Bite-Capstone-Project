@@ -29,6 +29,7 @@ Ordered one at a time it would cost $16.47, so this saves $5.98.
 | You type | ComboBite |
 |---|---|
 | `help` (or `?`) | Shows how to ask, five example requests, the chains, and how to leave. |
+| `chains` | Lists the chains by number, marks the one in use, and lets you switch (Enter keeps it). |
 | `quit`, `exit`, `q`, `bye` | Says "Bye!" and leaves. |
 | Ctrl+Z then Enter (Windows), Ctrl+D (Mac, Linux), Ctrl+C | The same as `quit`. The workbook's risk for this task: `input()` raises an error at end of input, so it's caught and treated as quitting. |
 | A blank line | "I couldn't find an order in that" and three example requests. |
@@ -48,20 +49,18 @@ Commands work in any capitals and with a trailing period ("Quit.").
    | The request | ComboBite says |
    |---|---|
    | Isn't about food ("what's the weather?") | I couldn't find an order in that, with examples |
-   | Names a chain it has no menu for | It doesn't have a menu for it, which chains it covers, and that it plans one chain at a time |
-   | Names two or more chains | It plans one chain at a time: which one? |
+   | Names a chain it has no menu for | It doesn't have a menu for it, that it plans one chain at a time, and the numbered list of chains it covers |
    | Contradicts itself | Which part it can't make true, and to try again |
-   | Names an item the chain doesn't sell | That chain doesn't sell it, and how to ask for any of that kind instead |
-   | Names no chain, and none is picked yet | Which chain to look at, and to type the request again with one |
+   | Names an item the chain doesn't sell | That chain doesn't sell it, and how to ask for any of that kind instead (task 1.4 will ask directly) |
 
-   Task 1.3 adds picking the chain from a numbered list, and 1.4 asks
-   "search for any burger instead?" directly.
-3. **The chain is remembered.** After a request for McDonald's, "and a large
+3. **Picking the chain** (task 1.3, below).
+4. **The chain is remembered.** After a request for McDonald's, "and a large
    fries" means McDonald's too, until another chain is named ("Switching to
-   Wendy's.").
-4. **The "Looking for" line** ([summary-line.md](summary-line.md)) and any
+   Wendy's."). Naming only a chain ("wendys") switches to it and asks what
+   you'd like, without searching.
+5. **The "Looking for" line** ([summary-line.md](summary-line.md)) and any
    ignored parts ([ignored-parts.md](ignored-parts.md)).
-5. **The search.** The checked target goes to the C++ engine
+6. **The search.** The checked target goes to the C++ engine
    (`engine.solve`, which runs `combobite-engine solve --json` with the
    target in a temporary file that's removed afterwards). The result shows
    the total, the calories, each thing to order, and the savings over
@@ -69,6 +68,41 @@ Commands work in any capitals and with a trailing period ("Quit.").
    orders with one limit dropped are listed. Task 4.1 replaces this with the
    full order layout, 4.2 with the no-valid-order and missing-calorie
    messages, and 5.1 adds "Why this order".
+
+## Picking the chain (task 1.3)
+
+**No chain named and none picked yet.** ComboBite lists the chains by number
+and reads the choice: a number, a name or a nickname (`2`, `Wendy's`, `BK`,
+`mickey d's`). A bad answer is asked again ("Pick a number from 1 to 4."),
+and Enter cancels. The request is then checked against that chain's menu
+(the same reply checks as task 2.4), so "two tacos" at McDonald's is refused
+("McDonald's doesn't have any taco. Pick another chain."), and so is a size
+the chain doesn't have.
+
+```
+> a burger and a drink
+Which chain should I look at?
+  1. Burger King
+  2. McDonald's
+  3. Taco Bell
+  4. Wendy's
+Pick a number or name (Enter to cancel): 2
+Looking for: McDonald's, any burger, any drink
+```
+
+**Two or more chains named.** ComboBite plans one chain at a time, so it
+lists just the chains named and asks which one. The request is then read
+again as being for that chain only: it's sent with "... actually, just
+Wendy's" added, a self-correction the request prompt already reads as one
+chain (task 2.3). If the reply still names two chains, it asks the customer
+to try again with just one.
+
+**A chain it has no menu for.** It says so, explains it plans one chain at a
+time, and lists the chains it covers.
+
+Chain names can be written many ways ("Mickey D's", "McD", "BK"). Each
+chain's data file has a list of nicknames: the LLM maps names onto them, and
+the numbered list accepts them too.
 
 If the search goes wrong (the engine is missing, or a search takes over 60
 seconds), ComboBite says so and the prompt carries on.
@@ -81,3 +115,9 @@ of input, each kind of request error, remembering and switching chains, the
 questions taking over without the LLM, cancelling them, a request that's too
 long, a search problem, and each kind of result. Two tests run a request
 through the real engine when it's built.
+
+`frontend/tests/test_chain_choice.py` covers task 1.3, following the
+workbook's test: no chain (by number, name and nickname, and a chain without
+that food or size), a bad number, an unknown chain, two chains (picking,
+only the named ones, cancelling), and switching chains mid-session, plus the
+`chains` command.
