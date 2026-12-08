@@ -5,9 +5,9 @@ describe what you're hungry for in plain English, and it searches the
 chain's combos, bundles and single items for the cheapest order that fits,
 then explains why.
 
-> Status: the menu data, data checks, price refresh and the optimizer are
-> working, and ComboBite loads and checks every chain when it starts. Next is
-> the ordering prompt and turning plain-English requests into searches.
+> Status: the menu data, data checks, price refresh, optimizer and request
+> reading are working, and plain `combobite` opens the ordering prompt. Next
+> are chain selection (1.3), the order layout (4.1) and "Why this order" (5.1).
 
 ## How it's built
 
@@ -17,7 +17,7 @@ then explains why.
 | Front end | Python 3.10+ | `frontend/` | The `combobite` command, LLM request parsing, output and explanations |
 | Menu data | JSON | `data/` | One file per chain (`data/chains/`), plus a format example in `data/sample/` |
 | Test data | JSON | `tests/` | Target examples and parser sample requests shared by both halves |
-| Docs | Markdown | `docs/` | [Data file format](docs/data-format.md), [target format](docs/target-format.md), [price refresh](docs/price-refresh.md), [optimizer rules](docs/optimizer-rules.md), [LLM connection](docs/llm.md), [request prompt](docs/request-prompt.md), [reply checks](docs/reply-checks.md), [ignored parts](docs/ignored-parts.md), [step-by-step questions](docs/step-by-step.md), [parser tests](docs/parser-tests.md), [summary line](docs/summary-line.md) |
+| Docs | Markdown | `docs/` | [Data file format](docs/data-format.md), [target format](docs/target-format.md), [price refresh](docs/price-refresh.md), [optimizer rules](docs/optimizer-rules.md), [LLM connection](docs/llm.md), [request prompt](docs/request-prompt.md), [reply checks](docs/reply-checks.md), [ignored parts](docs/ignored-parts.md), [step-by-step questions](docs/step-by-step.md), [parser tests](docs/parser-tests.md), [summary line](docs/summary-line.md), [ordering prompt](docs/ordering-prompt.md) |
 
 Chains covered: McDonald's, Wendy's, Burger King and Taco Bell. Their prices
 are national-average estimates until they're checked at one store; see
@@ -122,7 +122,15 @@ Plain `combobite` starts the engine, which loads and checks every chain in
 whose file has errors is skipped with a one-line notice, such as "Skipping
 Wendy's: 1 data error. Run `combobite --check-data` for details." If no chain
 loads, the data folder is missing, or the engine isn't built, it exits with a
-message saying where it looked. The ordering prompt comes next (task 1.2).
+message saying where it looked.
+
+Then it asks what you're hungry for (task 1.2). Type a request the way you'd
+say it to a friend, such as "two cheeseburgers and a large fries at
+mcdonalds", and ComboBite shows how it understood it ("Looking for: ...") and
+the cheapest order. Type another request, `help` for examples, or `quit` (or
+press Ctrl+Z then Enter on Windows, Ctrl+D on Mac and Linux) to leave. The
+chain from your last request is used until you name another. See
+[docs/ordering-prompt.md](docs/ordering-prompt.md).
 
 ## Check the menu data
 

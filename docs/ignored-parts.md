@@ -57,8 +57,8 @@ A request with a `$` goes in single quotes in PowerShell; in double quotes,
 PowerShell reads `$8` as a variable and drops it.
 
 After the checked target, `--parse` prints what the customer is told was
-ignored. The ordering prompt (task 1.2) will show the same lines under the
-"Looking for" summary.
+ignored. The ordering prompt ([ordering-prompt.md](ordering-prompt.md))
+shows the same lines under the "Looking for" summary.
 
 ## Tests
 

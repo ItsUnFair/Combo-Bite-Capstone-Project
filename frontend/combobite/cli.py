@@ -24,7 +24,7 @@ from combobite import __version__
 from combobite import ignored, llm
 from combobite import parser_tests
 from combobite import prompt as request_prompt
-from combobite import questions
+from combobite import questions, session
 from combobite.summary import looking_for
 from combobite import reply as reply_checks
 from combobite.engine import (
@@ -412,10 +412,10 @@ def _names(names: list[str]) -> str:
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
-def start(data_folder) -> int:
+def start(data_folder, io=None) -> int:
     """What `combobite` does when it starts (task 7.1, use case 7): load and check
-    every chain through the engine, list them, and say which were skipped.
-    Exits with 2 when there's nothing to start with."""
+    every chain through the engine, list them, and say which were skipped. Then
+    the ordering prompt (task 1.2). Exits with 2 when there's nothing to start with."""
     try:
         report = start_up(data_folder)
     except (EngineNotFound, StartupProblem) as problem:
@@ -426,5 +426,5 @@ def start(data_folder) -> int:
           f"{_names([c.name for c in report.chains])}.")
     for notice in report.notices:
         print(notice)
-    print("The ordering prompt isn't built yet (task 1.2).")
-    return 0
+    print()
+    return session.run(report, data_folder, io)

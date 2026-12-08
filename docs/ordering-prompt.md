@@ -1,0 +1,83 @@
+# The ordering prompt (task 1.2)
+
+Plain `combobite` opens the ordering prompt (use case 1). The code is
+`frontend/combobite/session.py`; the command-line flags (`--check-data`,
+`--test-optimizer`, `--test-parser` and the rest) are read first in
+`frontend/combobite/cli.py`, and without one, ComboBite starts the prompt.
+
+```
+ComboBite 0.1.0
+Loaded 4 chains: Burger King, McDonald's, Taco Bell and Wendy's.
+
+Hi! I find the cheapest way to order fast food.
+Tell me what you're hungry for, the way you'd say it to a friend. For example:
+  "two cheeseburgers and a large fries at mcdonalds"
+Type "help" for more examples, or "quit" to leave.
+
+> two big macs and a large fries under $12 at mcdonalds
+Looking for: McDonald's, 2 x Big Mac, large World Famous Fries, $12.00 max
+Best order: $10.49, 1,640 calories
+  1 x large World Famous Fries
+  1 x 2 for $6 Mix & Match: Big Mac, Big Mac
+Ordered one at a time it would cost $16.47, so this saves $5.98.
+
+> 
+```
+
+## What each line does
+
+| You type | ComboBite |
+|---|---|
+| `help` (or `?`) | Shows how to ask, five example requests, the chains, and how to leave. |
+| `quit`, `exit`, `q`, `bye` | Says "Bye!" and leaves. |
+| Ctrl+Z then Enter (Windows), Ctrl+D (Mac, Linux), Ctrl+C | The same as `quit`. The workbook's risk for this task: `input()` raises an error at end of input, so it's caught and treated as quitting. |
+| A blank line | "I couldn't find an order in that" and three example requests. |
+| A food request | Reads it (below), shows the "Looking for" line and anything ignored, then the cheapest order. |
+
+Commands work in any capitals and with a trailing period ("Quit.").
+
+## A food request
+
+1. **Reading it.** The LLM reads the request ([request-prompt.md](request-prompt.md)),
+   and the reply is checked against the menu ([reply-checks.md](reply-checks.md)).
+   If the LLM can't be used, ComboBite asks step-by-step questions instead
+   ([step-by-step.md](step-by-step.md)); typing `cancel` there goes back to
+   the prompt.
+2. **When it isn't an order** (the LLM's checked answer is an error):
+
+   | The request | ComboBite says |
+   |---|---|
+   | Isn't about food ("what's the weather?") | I couldn't find an order in that, with examples |
+   | Names a chain it has no menu for | It doesn't have a menu for it, which chains it covers, and that it plans one chain at a time |
+   | Names two or more chains | It plans one chain at a time: which one? |
+   | Contradicts itself | Which part it can't make true, and to try again |
+   | Names an item the chain doesn't sell | That chain doesn't sell it, and how to ask for any of that kind instead |
+   | Names no chain, and none is picked yet | Which chain to look at, and to type the request again with one |
+
+   Task 1.3 adds picking the chain from a numbered list, and 1.4 asks
+   "search for any burger instead?" directly.
+3. **The chain is remembered.** After a request for McDonald's, "and a large
+   fries" means McDonald's too, until another chain is named ("Switching to
+   Wendy's.").
+4. **The "Looking for" line** ([summary-line.md](summary-line.md)) and any
+   ignored parts ([ignored-parts.md](ignored-parts.md)).
+5. **The search.** The checked target goes to the C++ engine
+   (`engine.solve`, which runs `combobite-engine solve --json` with the
+   target in a temporary file that's removed afterwards). The result shows
+   the total, the calories, each thing to order, and the savings over
+   ordering one at a time. When nothing meets every limit, the nearest
+   orders with one limit dropped are listed. Task 4.1 replaces this with the
+   full order layout, 4.2 with the no-valid-order and missing-calorie
+   messages, and 5.1 adds "Why this order".
+
+If the search goes wrong (the engine is missing, or a search takes over 60
+seconds), ComboBite says so and the prompt carries on.
+
+## Tests
+
+`frontend/tests/test_session.py` runs whole sessions with prepared answers:
+the workbook's test (every command and a blank line), every quit word, end
+of input, each kind of request error, remembering and switching chains, the
+questions taking over without the LLM, cancelling them, a request that's too
+long, a search problem, and each kind of result. Two tests run a request
+through the real engine when it's built.

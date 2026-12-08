@@ -2,7 +2,8 @@
 
 This starts the engine when ComboBite starts (task 7.1: load and check every
 chain), passes `combobite --check-data` and `combobite --test-optimizer`
-through to it, and lets the price refresh check a file before saving it.
+through to it, lets the price refresh check a file before saving it, and
+asks it for the best order for a checked target (solve, task 1.2).
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -182,3 +184,45 @@ def start_up(
         for c in report["chains"]
     ]
     return StartupReport(folder=report["folder"], chains=chains, skipped=report["skipped"])
+
+
+# ----------------------------------------------------------------- solving ---
+
+
+SOLVE_TIME_LIMIT_SECONDS = 60  # the speed check keeps big requests under 5 seconds; this is only a safety net
+
+
+class SolveProblem(Exception):
+    """The engine couldn't search for this target. The message says why."""
+
+
+def solve(target, data_folder: Path = DEFAULT_DATA_FOLDER, root: Path = PROJECT_ROOT) -> dict:
+    """The engine's answer for a checked target (task 3.3-3.6): its
+    `solve --json` result, with "result" set to "order", "no_valid_order" or
+    "too_many_items". The target goes to the engine in a temporary file that's
+    removed afterwards. Raises EngineNotFound or SolveProblem."""
+    engine = find_engine(root)
+    handle, path = tempfile.mkstemp(prefix="combobite-target-", suffix=".json")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as file:  # closed before the engine reads it (Windows)
+            json.dump(target.to_dict(), file)
+        try:
+            completed = subprocess.run(
+                [str(engine), "solve", path, "--data", str(data_folder), "--json"],
+                check=False, capture_output=True, text=True, timeout=SOLVE_TIME_LIMIT_SECONDS,
+            )
+        except subprocess.TimeoutExpired:
+            raise SolveProblem(f"The search took over {SOLVE_TIME_LIMIT_SECONDS} seconds and was stopped.") from None
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+    try:
+        result = json.loads(completed.stdout)
+    except json.JSONDecodeError:
+        detail = (completed.stderr or completed.stdout).strip() or f"exit code {completed.returncode}"
+        raise SolveProblem(f"The ComboBite engine couldn't search: {detail}") from None
+    if result.get("result") not in ("order", "no_valid_order", "too_many_items"):
+        raise SolveProblem("The ComboBite engine gave an answer ComboBite doesn't understand.")
+    return result
