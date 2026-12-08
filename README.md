@@ -17,7 +17,7 @@ then explains why.
 | Front end | Python 3.10+ | `frontend/` | The `combobite` command, LLM request parsing, output and explanations |
 | Menu data | JSON | `data/` | One file per chain (`data/chains/`), plus a format example in `data/sample/` |
 | Test data | JSON | `tests/` | Target examples and parser sample requests shared by both halves |
-| Docs | Markdown | `docs/` | [Data file format](docs/data-format.md), [target format](docs/target-format.md), [price refresh](docs/price-refresh.md), [optimizer rules](docs/optimizer-rules.md), [LLM connection](docs/llm.md), [request prompt](docs/request-prompt.md), [reply checks](docs/reply-checks.md), [ignored parts](docs/ignored-parts.md), [step-by-step questions](docs/step-by-step.md) |
+| Docs | Markdown | `docs/` | [Data file format](docs/data-format.md), [target format](docs/target-format.md), [price refresh](docs/price-refresh.md), [optimizer rules](docs/optimizer-rules.md), [LLM connection](docs/llm.md), [request prompt](docs/request-prompt.md), [reply checks](docs/reply-checks.md), [ignored parts](docs/ignored-parts.md), [step-by-step questions](docs/step-by-step.md), [parser tests](docs/parser-tests.md) |
 
 Chains covered: McDonald's, Wendy's, Burger King and Taco Bell. Their prices
 are national-average estimates until they're checked at one store; see
@@ -152,6 +152,23 @@ It runs entirely in the engine (no LLM, no internet). Each case prints
 side with full price breakdowns. Cases that name something no longer on the
 menu are listed as stale. It exits with 1 if any case failed, so it can run
 from a script after every change. See [tests/README.md](tests/README.md).
+
+## Check how well the LLM reads requests
+
+Run every sample request in `tests/parser_samples.json` through the LLM and
+the reply checks three times, and see how many runs matched the expected
+target (needs a Groq key and internet; without them, every sample is
+skipped, not failed):
+
+```
+combobite --test-parser
+combobite --test-parser --sample p03
+combobite --test-parser --kind typo
+```
+
+Groq's free plan allows 200,000 tokens a day, a bit less than the whole
+suite uses, so split it by kind across two days. See
+[docs/parser-tests.md](docs/parser-tests.md).
 
 ## Refresh prices from a store
 

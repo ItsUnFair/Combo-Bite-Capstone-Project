@@ -52,3 +52,18 @@ missing, or `--case` names a case that isn't there).
 
 `ctest` runs the same command as the `optimizer_cases` test, so a build
 check catches a failing case too.
+
+## Running the parser samples (task 9.2)
+
+```
+combobite --test-parser                        # every sample, 3 runs each
+combobite --test-parser --sample <id>          # one sample
+combobite --test-parser --kind <kind>          # one kind: plain, slang, typo, ...
+combobite --test-parser --save results.json    # also save the results
+```
+
+Each sample in `parser_samples.json` goes through the LLM and the reply
+checks three times, and the report shows how many runs matched (for example,
+2 of 3) and what differed. Without a key or internet, every sample is marked
+skipped. See [`docs/parser-tests.md`](../docs/parser-tests.md) for what
+counts as a match and how the runner stays within Groq's free limits.

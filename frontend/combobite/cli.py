@@ -4,6 +4,7 @@ Working so far:
   combobite --version
   combobite --check-data [--data <folder>]   (task 6.4, runs the C++ engine's checks)
   combobite --test-optimizer [--case <id>]   (task 8.2, runs the hand-calculated optimizer cases)
+  combobite --test-parser [--sample <id>]    (task 9.2, runs the parser samples through the LLM 3 times)
   combobite --refresh-prices --near <ZIP or address>   (pulls one store's prices per chain)
   combobite --check-llm                      (task 2.2, checks Groq and the Claude backup)
   combobite --show-prompt "<request>"        (task 2.3, prints what would be sent to the LLM)
@@ -21,6 +22,7 @@ from pathlib import Path
 
 from combobite import __version__
 from combobite import ignored, llm
+from combobite import parser_tests
 from combobite import prompt as request_prompt
 from combobite import questions
 from combobite import reply as reply_checks
@@ -80,6 +82,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="run the hand-calculated optimizer cases in tests/optimizer_cases.json through the engine",
     )
     tests.add_argument("--case", metavar="ID", help="with --test-optimizer, run only this case")
+    tests.add_argument(
+        "--test-parser",
+        action="store_true",
+        help="run the sample requests in tests/parser_samples.json through the LLM and the reply checks, "
+             "3 times each, and compare the results field by field",
+    )
+    tests.add_argument("--sample", metavar="ID", action="append", default=[],
+                       help="with --test-parser, run only this sample (can be given more than once)")
+    tests.add_argument("--kind", metavar="KIND", action="append", default=[],
+                       help="with --test-parser, run only samples of this kind (plain, slang, typo, quantity, "
+                            "calories, flag, error)")
+    tests.add_argument("--runs", metavar="N", type=int, default=parser_tests.RUNS,
+                       help="with --test-parser, runs per sample (default 3)")
+    tests.add_argument("--model", metavar="NAME",
+                       help="with --test-parser, the Groq model to test (default: the one ComboBite uses)")
+    tests.add_argument("--save", metavar="FILE",
+                       help="with --test-parser, also save the results as JSON (for recording prompt changes)")
     refresh = parser.add_argument_group("refreshing prices (see docs/price-refresh.md)")
     refresh.add_argument(
         "--refresh-prices",
@@ -100,10 +119,17 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.case and not args.test_optimizer:
         parser.error("--case only works with --test-optimizer")
+    parser_options = args.sample or args.kind or args.model or args.save or args.runs != parser_tests.RUNS
+    if parser_options and not args.test_parser:
+        parser.error("--sample, --kind, --runs, --model and --save only work with --test-parser")
+    if args.runs < 1:
+        parser.error("--runs must be 1 or more")
     if args.session_chain and not (args.show_prompt or args.try_prompt or args.parse or args.questions):
         parser.error("--session-chain only works with --show-prompt, --try-prompt, --parse or --questions")
     if args.check_llm:
         return check_llm()
+    if args.test_parser:
+        return test_parser(args.data, args.sample, args.kind, args.runs, args.model, args.save)
     if args.show_prompt is not None:
         return show_prompt(args.show_prompt, args.data, args.session_chain)
     if args.try_prompt is not None:
@@ -327,6 +353,54 @@ def ask_questions(data_folder=DEFAULT_DATA_FOLDER, session_chain=None, io=None) 
         return 2
     _print_checked(target, " (from the step-by-step questions)")
     return 0
+
+
+def test_parser(data_folder=DEFAULT_DATA_FOLDER, samples=(), kinds=(), runs=parser_tests.RUNS, model=None,
+                save=None, environ=None, samples_file=parser_tests.DEFAULT_SAMPLES, **options) -> int:
+    """`combobite --test-parser` (task 9.2): every parser sample through the LLM
+    and the reply checks, `runs` times each. 0 = every sample that ran matched
+    every time (skipped ones don't count), 1 = some didn't, 2 = couldn't start."""
+    try:
+        chosen = parser_tests.choose(parser_tests.load_samples(samples_file), samples, kinds)
+        report = start_up(data_folder)
+    except (EngineNotFound, StartupProblem, ValueError, OSError) as problem:
+        print(problem, file=sys.stderr)
+        return 2
+
+    env = dict(os.environ if environ is None else environ)
+    if model:
+        env[llm.GROQ_MODEL_ENV_VAR] = model
+    try:
+        client = llm.client_from_env(env, **{k: v for k, v in options.items() if k == "transport"})
+    except llm.LLMUnavailable as problem:
+        client = _Unavailable(problem)
+
+    print(f"Parser tests (task 9.2): prompt version {request_prompt.PROMPT_VERSION}, model {client.model or 'none'}.")
+    print(parser_tests.estimate_line(len(chosen), runs))
+    print("Each sample: how many runs matched its expected answer.")
+    result = parser_tests.run_parser_tests(
+        chosen, report.chains, client, runs,
+        progress=lambda r: print("\n".join(parser_tests.sample_lines(r, runs)), flush=True),
+        **{k: v for k, v in options.items() if k in ("clock", "sleep", "tokens_per_minute")})
+    print()
+    print("\n".join(parser_tests.summary_lines(result)))
+    if save:
+        Path(save).write_text(json.dumps(result.to_dict(), indent=2) + "\n", encoding="utf-8")
+        print(f"Saved the results to {save}.")
+    return 0 if result.ok else 1
+
+
+class _Unavailable:
+    """Stands in for the LLM client when none can be made (no key), so every
+    sample is reported as skipped."""
+
+    model = ""
+
+    def __init__(self, problem):
+        self.problem = problem
+
+    def complete(self, *args, **kwargs):
+        raise self.problem
 
 
 def _names(names: list[str]) -> str:
