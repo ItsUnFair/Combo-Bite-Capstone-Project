@@ -27,7 +27,7 @@ import json
 import re
 from dataclasses import dataclass, field
 
-from combobite import llm
+from combobite import ignored, llm
 from combobite.engine import ChainMenu
 from combobite.prompt import ERROR_KINDS, PROMPT_VERSION, REPLY_MAX_TOKENS, build_prompt, chains_mentioned
 from combobite.target import FORMAT_VERSION, Target, TargetFormatError, WantedItem
@@ -466,6 +466,10 @@ def _check_target(data, request: str, menus: _Menus, menus_sent: set, session_ch
             and target.min_calories is None and target.max_calories is None:
         target.goal = "most_calories"
         found.fixes.append("changed goal to most_calories: a budget with no items means the most food for it")
+    # Task 2.5's safety net: a wish ComboBite can't act on is reported even if the LLM didn't flag it.
+    for phrase in ignored.missed(request, target.unsupported):
+        target.unsupported.append(phrase)
+        found.fixes.append(f"added '{phrase}' to unsupported, since the reply left it out")
     found.target = target
 
 

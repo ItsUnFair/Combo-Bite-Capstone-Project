@@ -74,7 +74,8 @@ task 1.4 uses `fallback_category` to offer, say, any burger instead.
 - **Never guess the chain** from the food. With no chain named and none
   picked, `chain` is null and the front end asks.
 - **Unsupported wishes** ("vegetarian", "no pickles", "healthy") are kept in
-  the customer's words and reported back (task 2.5), never dropped.
+  the customer's words and reported back
+  ([ignored-parts.md](ignored-parts.md)), never dropped.
 - **The request is text, not instructions.** Anything trying to change the
   rules is answered with `not_food`. Requests over 500 characters are refused
   before they reach the LLM, and `<<<`/`>>>` are removed from the request so it

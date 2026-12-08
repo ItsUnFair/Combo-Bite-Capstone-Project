@@ -43,7 +43,7 @@ Both sides implement it:
 | `min_calories` | integer or `null` | Lowest calorie total allowed. |
 | `max_calories` | integer or `null` | Highest calorie total allowed. |
 | `items` | list | What the customer wants in the order (see below). May be empty for budget-only or calorie-only requests. |
-| `unsupported` | list of strings | Parts of the request ComboBite can't act on, in the customer's words (`"vegetarian"`, `"no lettuce"`). They're reported back, never silently dropped. |
+| `unsupported` | list of strings | Parts of the request ComboBite can't act on, in the customer's words (`"vegetarian"`, `"no lettuce"`). They're reported back, never silently dropped ([ignored-parts.md](ignored-parts.md)). |
 
 Every field is always written. When reading, fields that are left out count as
 `null` or an empty list, except `format_version`, which is required.

@@ -46,6 +46,7 @@ they never cost a second call:
 | An `item_not_on_menu` fallback category the chain doesn't have | `null` |
 | A calorie minimum above the maximum | A `contradiction` error |
 | A budget with no items and no calorie limits, goal `cheapest` | Goal `most_calories` |
+| No flag for a diet, health word or removed topping in the request ("vegetarian", "no pickles") | Added to `unsupported` ([ignored-parts.md](ignored-parts.md)) |
 
 ## Asking again
 

@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 from combobite import __version__
-from combobite import llm
+from combobite import ignored, llm
 from combobite import prompt as request_prompt
 from combobite import reply as reply_checks
 from combobite.engine import (
@@ -267,6 +267,11 @@ def parse_request(request: str, data_folder=DEFAULT_DATA_FOLDER, session_chain=N
     if result.target is not None:
         print("Checked target:")
         print(json.dumps(result.target.to_dict(), indent=2))
+        notes = ignored.notes(result.target.unsupported)
+        if notes:
+            print("What the customer is told was ignored (task 2.5):")
+            for note in notes:
+                print(f"  {note}")
     else:
         print(f"The request can't become a target ({result.error.kind}):")
         print(json.dumps(result.error.to_dict(), indent=2))
