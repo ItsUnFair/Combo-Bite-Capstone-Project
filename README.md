@@ -17,7 +17,7 @@ then explains why.
 | Front end | Python 3.10+ | `frontend/` | The `combobite` command, LLM request parsing, output and explanations |
 | Menu data | JSON | `data/` | One file per chain (`data/chains/`), plus a format example in `data/sample/` |
 | Test data | JSON | `tests/` | Target examples and parser sample requests shared by both halves |
-| Docs | Markdown | `docs/` | [Data file format](docs/data-format.md), [target format](docs/target-format.md), [price refresh](docs/price-refresh.md), [optimizer rules](docs/optimizer-rules.md), [LLM connection](docs/llm.md), [request prompt](docs/request-prompt.md), [reply checks](docs/reply-checks.md), [ignored parts](docs/ignored-parts.md), [step-by-step questions](docs/step-by-step.md), [parser tests](docs/parser-tests.md) |
+| Docs | Markdown | `docs/` | [Data file format](docs/data-format.md), [target format](docs/target-format.md), [price refresh](docs/price-refresh.md), [optimizer rules](docs/optimizer-rules.md), [LLM connection](docs/llm.md), [request prompt](docs/request-prompt.md), [reply checks](docs/reply-checks.md), [ignored parts](docs/ignored-parts.md), [step-by-step questions](docs/step-by-step.md), [parser tests](docs/parser-tests.md), [summary line](docs/summary-line.md) |
 
 Chains covered: McDonald's, Wendy's, Burger King and Taco Bell. Their prices
 are national-average estimates until they're checked at one store; see
@@ -209,7 +209,8 @@ combobite --try-prompt "two cheeseburgers and a large fries at mcdonalds"
 ```
 
 To get the checked target (the reply checked against the menu, and asked
-again if it's wrong), plus what the customer is told was ignored, such as
+again if it's wrong), with the "Looking for" line that shows how the request
+was understood and what the customer is told was ignored, such as
 "vegetarian" or "no pickles":
 
 ```
@@ -226,5 +227,6 @@ combobite --questions
 
 See [docs/request-prompt.md](docs/request-prompt.md),
 [docs/reply-checks.md](docs/reply-checks.md),
-[docs/ignored-parts.md](docs/ignored-parts.md) and
-[docs/step-by-step.md](docs/step-by-step.md).
+[docs/ignored-parts.md](docs/ignored-parts.md),
+[docs/step-by-step.md](docs/step-by-step.md) and
+[docs/summary-line.md](docs/summary-line.md).

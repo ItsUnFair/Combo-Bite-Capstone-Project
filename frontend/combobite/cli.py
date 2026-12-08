@@ -25,6 +25,7 @@ from combobite import ignored, llm
 from combobite import parser_tests
 from combobite import prompt as request_prompt
 from combobite import questions
+from combobite.summary import looking_for
 from combobite import reply as reply_checks
 from combobite.engine import (
     DEFAULT_DATA_FOLDER,
@@ -276,7 +277,15 @@ def _print_attempts(attempts) -> None:
             print(f"  Fixed here: {fix}.")
 
 
-def _print_checked(target, how: str) -> None:
+def _print_checked(target, how: str, chains) -> None:
+    """What the customer sees (the "Looking for" line, task 1.5, and what was
+    ignored, task 2.5), then the checked target for developers."""
+    print(looking_for(target, chains))
+    notes = ignored.notes(target.unsupported)
+    if notes:
+        print("What the customer is told was ignored (task 2.5):")
+        for note in notes:
+            print(f"  {note}")
     print(f"Checked target{how}:")
     print(json.dumps(target.to_dict(), indent=2))
 
@@ -292,7 +301,7 @@ def _questions_instead(problem, chains, request, session_chain, io) -> int:
     except questions.Cancelled:
         io.tell("Stopped.")
         return 2
-    _print_checked(target, " (from the step-by-step questions)")
+    _print_checked(target, " (from the step-by-step questions)", chains)
     return 0
 
 
@@ -323,12 +332,7 @@ def parse_request(request: str, data_folder=DEFAULT_DATA_FOLDER, session_chain=N
         return _questions_instead(problem, report.chains, request, session_chain, io)
     _print_attempts(result.attempts)
     if result.target is not None:
-        _print_checked(result.target, "")
-        notes = ignored.notes(result.target.unsupported)
-        if notes:
-            print("What the customer is told was ignored (task 2.5):")
-            for note in notes:
-                print(f"  {note}")
+        _print_checked(result.target, "", report.chains)
     else:
         print(f"The request can't become a target ({result.error.kind}):")
         print(json.dumps(result.error.to_dict(), indent=2))
@@ -351,7 +355,7 @@ def ask_questions(data_folder=DEFAULT_DATA_FOLDER, session_chain=None, io=None) 
     except questions.Cancelled:
         io.tell("Stopped.")
         return 2
-    _print_checked(target, " (from the step-by-step questions)")
+    _print_checked(target, " (from the step-by-step questions)", report.chains)
     return 0
 
 
