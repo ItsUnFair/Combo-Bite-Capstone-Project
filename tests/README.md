@@ -4,6 +4,7 @@ Shared test files that both the C++ engine and the Python front end use:
 
 - `target_examples.json`: valid and invalid targets for the target format (task 2.1)
 - `parser_samples.json`: sample requests and the target each should produce (task 9.1)
+- `bad_replies.json`: replies the LLM could send and what the reply checks must do with each (task 2.4)
 - `speed_targets.json`: big requests with no hand answer, for the speed check
   (task 3.4, `combobite-engine speed-check`). The fast search must finish each
   within `max_seconds` and agree with the plain search wherever that finishes

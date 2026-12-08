@@ -259,17 +259,21 @@ def clean_request(request: str) -> str:
     return text
 
 
-def build_prompt(request: str, chains: list[ChainMenu], session_chain: str | None = None) -> Prompt:
+def build_prompt(request: str, chains: list[ChainMenu], session_chain: str | None = None,
+                 extra_menus: tuple = ()) -> Prompt:
     """The prompt for one request. `chains` are the loaded chains (from
     engine.start_up); `session_chain` is the chain already picked this
-    session, if any. Raises RequestTooLong, and ValueError when no chains are
-    loaded or the session chain isn't one of them."""
+    session, if any; `extra_menus` are chain ids whose menus go in as well
+    (task 2.4 uses it when the LLM answers with a chain whose menu wasn't
+    sent). Raises RequestTooLong, and ValueError when no chains are loaded or
+    the session chain isn't one of them."""
     if not chains:
         raise ValueError("no chains are loaded")
     if session_chain is not None and not any(c.id == session_chain for c in chains):
         raise ValueError(f"the session chain '{session_chain}' isn't loaded")
     text = clean_request(request)
     included = menus_for(text, chains, session_chain)
+    included += [c.id for c in chains if c.id in extra_menus and c.id not in included]
 
     covered = "\n".join(
         f"- {c.name} (id: {c.id}){'; also called: ' + ', '.join(c.aliases) if c.aliases else ''}" for c in chains

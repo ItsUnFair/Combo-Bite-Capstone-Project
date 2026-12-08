@@ -8,6 +8,7 @@ Working so far:
   combobite --check-llm                      (task 2.2, checks Groq and the Claude backup)
   combobite --show-prompt "<request>"        (task 2.3, prints what would be sent to the LLM)
   combobite --try-prompt "<request>"         (task 2.3, sends it and prints the LLM's reply)
+  combobite --parse "<request>"              (task 2.4, the checked target, asking again if needed)
 The real command loop and chain selection come in tasks 1.2 and 1.3.
 """
 
@@ -20,6 +21,7 @@ from pathlib import Path
 from combobite import __version__
 from combobite import llm
 from combobite import prompt as request_prompt
+from combobite import reply as reply_checks
 from combobite.engine import (
     DEFAULT_DATA_FOLDER,
     EngineNotFound,
@@ -60,8 +62,11 @@ def build_parser() -> argparse.ArgumentParser:
                          help="print the prompt for this request without sending it (no internet needed)")
     prompts.add_argument("--try-prompt", metavar="REQUEST",
                          help="send this request's prompt to the LLM and print its reply as-is")
+    prompts.add_argument("--parse", metavar="REQUEST",
+                         help="turn this request into a checked target: send it, check the reply against the menu, "
+                              "and ask again if it's wrong")
     prompts.add_argument("--session-chain", metavar="ID",
-                         help="with --show-prompt or --try-prompt, the chain already picked (e.g. mcdonalds)")
+                         help="with --show-prompt, --try-prompt or --parse, the chain already picked (e.g. mcdonalds)")
     tests = parser.add_argument_group("developer tests (see tests/README.md)")
     tests.add_argument(
         "--test-optimizer",
@@ -89,14 +94,16 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.case and not args.test_optimizer:
         parser.error("--case only works with --test-optimizer")
-    if args.session_chain and not (args.show_prompt or args.try_prompt):
-        parser.error("--session-chain only works with --show-prompt or --try-prompt")
+    if args.session_chain and not (args.show_prompt or args.try_prompt or args.parse):
+        parser.error("--session-chain only works with --show-prompt, --try-prompt or --parse")
     if args.check_llm:
         return check_llm()
     if args.show_prompt is not None:
         return show_prompt(args.show_prompt, args.data, args.session_chain)
     if args.try_prompt is not None:
         return try_prompt(args.try_prompt, args.data, args.session_chain)
+    if args.parse is not None:
+        return parse_request(args.parse, args.data, args.session_chain)
     if args.test_optimizer:
         return run_test_optimizer(args.case)
     if args.check_data:
@@ -212,13 +219,58 @@ def try_prompt(request: str, data_folder=DEFAULT_DATA_FOLDER, session_chain=None
         except TargetFormatError as problem:
             print(f"The reply is a target, but its shape is wrong: {problem}")
             return 1
-        print("The reply is a target with the right shape. Checking it against the menu comes in task 2.4.")
+        print("The reply is a target with the right shape. --parse also checks it against the menu (task 2.4).")
         return 0
     if isinstance(data, dict) and data.get("error") in request_prompt.ERROR_KINDS:
         print(f"The reply is an error: {data['error']}.")
         return 0
     print("The reply is JSON, but neither a target nor a known error.")
     return 1
+
+
+def _print_attempts(attempts) -> None:
+    for n, attempt in enumerate(attempts, 1):
+        print(f"Call {n}: {attempt.service or 'LLM'} answered in {attempt.seconds:.2f} seconds "
+              f"({attempt.input_tokens} + {attempt.output_tokens} tokens); menus sent: {', '.join(attempt.menus_sent)}.")
+        if attempt.need_menu:
+            print(f"  It answered for {attempt.need_menu}, whose menu wasn't sent, so it was asked again with it.")
+        elif attempt.problems:
+            print("  The reply had problems:")
+            for problem in attempt.problems:
+                print(f"  - {problem}")
+        for fix in attempt.fixes:
+            print(f"  Fixed here: {fix}.")
+
+
+def parse_request(request: str, data_folder=DEFAULT_DATA_FOLDER, session_chain=None, environ=None, **options) -> int:
+    """`combobite --parse "<request>"` (task 2.4): the prompt, the LLM's reply,
+    the reply checks and one more try if needed, then the checked target or
+    request error. 0 = an answer, 2 = ComboBite would ask step-by-step
+    questions instead (task 2.6)."""
+    try:
+        report = start_up(data_folder)
+        client = llm.client_from_env(**({"environ": environ} if environ is not None else {}), **options)
+        result = reply_checks.interpret(request, report.chains, client, session_chain)
+    except (EngineNotFound, StartupProblem, ValueError) as problem:  # includes RequestTooLong
+        print(problem, file=sys.stderr)
+        return 2
+    except llm.LLMUnavailable as problem:
+        print(f"The LLM can't be used: {problem}", file=sys.stderr)
+        print("ComboBite would ask step-by-step questions instead (task 2.6).", file=sys.stderr)
+        return 2
+    except reply_checks.CouldNotInterpret as problem:
+        _print_attempts(problem.attempts)
+        print(problem, file=sys.stderr)
+        print("ComboBite would ask step-by-step questions instead (task 2.6).", file=sys.stderr)
+        return 2
+    _print_attempts(result.attempts)
+    if result.target is not None:
+        print("Checked target:")
+        print(json.dumps(result.target.to_dict(), indent=2))
+    else:
+        print(f"The request can't become a target ({result.error.kind}):")
+        print(json.dumps(result.error.to_dict(), indent=2))
+    return 0
 
 
 def _names(names: list[str]) -> str:

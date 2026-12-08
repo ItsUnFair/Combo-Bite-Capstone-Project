@@ -67,8 +67,8 @@ Reading a target (`Target.from_dict` in Python, `from_json` in C++) checks the
 exactly one of `item` or `category`. A wrong shape raises `TargetFormatError`
 with the field's location, such as `items[1].quantity`.
 
-The **meaning** is checked afterwards by the reply checks (task 2.4), using
-the loaded menu data:
+The **meaning** is checked afterwards by the reply checks (task 2.4,
+[reply-checks.md](reply-checks.md)), using the loaded menu data:
 
 - the chain exists, and each item, category, size and add-on is on its menu
 - no negative budget, and `min_calories` isn't above `max_calories`

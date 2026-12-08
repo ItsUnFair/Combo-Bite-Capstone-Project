@@ -4,38 +4,17 @@ engine, no key and no internet."""
 
 import json
 import re
-from pathlib import Path
 
 import pytest
 
 from combobite import llm, prompt
 from combobite.cli import main, show_prompt, try_prompt
-from combobite.engine import ChainMenu, StartupReport
+from combobite.engine import StartupReport
 from combobite.target import Target
 
-ROOT = Path(__file__).resolve().parents[2]
-FILES = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in sorted((ROOT / "data" / "chains").glob("*.json"))}
+from chain_menus import BY_ID, CHAINS, FILES, ROOT, SAMPLE_CHAIN
+
 SAMPLES = json.loads((ROOT / "tests" / "parser_samples.json").read_text(encoding="utf-8"))["samples"]
-
-
-def as_menu(data: dict) -> ChainMenu:
-    """What engine.start_up gives Python for one chain (task 7.1): names, no prices."""
-    return ChainMenu(
-        id=data["chain"]["id"], name=data["chain"]["name"], aliases=data["chain"].get("aliases", []),
-        categories=data["categories"],
-        items=[{"id": i["id"], "name": i["name"], "category": i["category"], "sizes": [s["size"] for s in i["sizes"]]}
-               for i in data["items"]],
-        combos=[{"id": c["id"], "name": c["name"]} for c in data["combos"]],
-        bundles=[{"id": b["id"], "name": b["name"]} for b in data["bundles"]],
-        add_ons=[{"id": a["id"], "name": a["name"]} for a in data["add_ons"]],
-        prices_checked=data["prices_checked"], price_age_days=40, prices_stale=False,
-        no_calorie_data=[], warnings=[],
-    )
-
-
-CHAINS = [as_menu(data) for data in FILES.values()]
-SAMPLE_CHAIN = as_menu(json.loads((ROOT / "data" / "sample" / "sample_chain.json").read_text(encoding="utf-8")))
-BY_ID = {c.id: c for c in CHAINS}
 
 
 def numbers_in(data) -> set[int]:

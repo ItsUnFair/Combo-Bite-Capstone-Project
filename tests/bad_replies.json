@@ -1,0 +1,479 @@
+{
+  "about": "Task 2.4: replies the LLM could send, and what the reply checks must do with each. Written before the checks, as the roadmap asks. 'target' or 'error' is the checked result (after any small fixes listed in 'fixes'); 'problems' are words the problem list must contain, which is what the LLM is told when it's asked again; 'need_menu' means the reply used a chain whose menu wasn't sent, so the request is sent again with it. Cases with sample_chain use data/sample/sample_chain.json, the only chain with add-ons.",
+  "cases": [
+    {
+      "id": "read01",
+      "what": "Prose instead of JSON",
+      "request": "two cheeseburgers at mcdonalds",
+      "session_chain": null,
+      "reply": "Sure! You'd like two cheeseburgers from McDonald's.",
+      "expect": {"problems": ["isn't JSON"]}
+    },
+    {
+      "id": "read02",
+      "what": "Empty reply",
+      "request": "two cheeseburgers at mcdonalds",
+      "session_chain": null,
+      "reply": "",
+      "expect": {"problems": ["empty"]}
+    },
+    {
+      "id": "read03",
+      "what": "Cut off part way",
+      "request": "two cheeseburgers at mcdonalds",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"mcdon",
+      "expect": {"problems": ["isn't JSON"]}
+    },
+    {
+      "id": "read04",
+      "what": "Wrapped in a markdown code fence",
+      "request": "two cheeseburgers at mcdonalds",
+      "session_chain": null,
+      "reply": "```json\n{\"target\": {\"format_version\": 1, \"chain\": \"mcdonalds\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 2, \"size\": null, \"add_ons\": [], \"item\": \"cheeseburger\"}], \"unsupported\": []}}\n```",
+      "expect": {"target": {"format_version": 1, "chain": "mcdonalds", "goal": "cheapest", "max_price_cents": null, "min_calories": null, "max_calories": null, "items": [{"quantity": 2, "size": null, "add_ons": [], "item": "cheeseburger"}], "unsupported": []}},
+      "fixes": ["code fence"]
+    },
+    {
+      "id": "read05",
+      "what": "Text before and after the JSON",
+      "request": "two cheeseburgers at mcdonalds",
+      "session_chain": null,
+      "reply": "Here is the target:\n{\"target\": {\"format_version\": 1, \"chain\": \"mcdonalds\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 2, \"size\": null, \"add_ons\": [], \"item\": \"cheeseburger\"}], \"unsupported\": []}}\nHope that helps!",
+      "expect": {"target": {"format_version": 1, "chain": "mcdonalds", "goal": "cheapest", "max_price_cents": null, "min_calories": null, "max_calories": null, "items": [{"quantity": 2, "size": null, "add_ons": [], "item": "cheeseburger"}], "unsupported": []}},
+      "fixes": ["text around the JSON"]
+    },
+    {
+      "id": "read06",
+      "what": "Two JSON objects",
+      "request": "two cheeseburgers at mcdonalds",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"mcdonalds\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 2, \"size\": null, \"add_ons\": [], \"item\": \"cheeseburger\"}], \"unsupported\": []}}\n{\"error\": \"not_food\"}",
+      "expect": {"problems": ["more than one JSON object"]}
+    },
+    {
+      "id": "read07",
+      "what": "A JSON list instead of an object",
+      "request": "two cheeseburgers at mcdonalds",
+      "session_chain": null,
+      "reply": "[{\"target\": {\"format_version\": 1, \"chain\": \"mcdonalds\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 2, \"size\": null, \"add_ons\": [], \"item\": \"cheeseburger\"}], \"unsupported\": []}}]",
+      "expect": {"problems": ["one JSON object"]}
+    },
+    {
+      "id": "read08",
+      "what": "A bare target without {\"target\": ...}",
+      "request": "two cheeseburgers at mcdonalds",
+      "session_chain": null,
+      "reply": "{\"format_version\": 1, \"chain\": \"mcdonalds\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 2, \"size\": null, \"add_ons\": [], \"item\": \"cheeseburger\"}], \"unsupported\": []}",
+      "expect": {"target": {"format_version": 1, "chain": "mcdonalds", "goal": "cheapest", "max_price_cents": null, "min_calories": null, "max_calories": null, "items": [{"quantity": 2, "size": null, "add_ons": [], "item": "cheeseburger"}], "unsupported": []}},
+      "fixes": ["wrapped"]
+    },
+    {
+      "id": "read09",
+      "what": "Both a target and an error",
+      "request": "two cheeseburgers at mcdonalds",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"mcdonalds\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 2, \"size\": null, \"add_ons\": [], \"item\": \"cheeseburger\"}], \"unsupported\": []}, \"error\": \"not_food\"}",
+      "expect": {"problems": ["either"]}
+    },
+    {
+      "id": "read10",
+      "what": "Neither a target nor an error",
+      "request": "two cheeseburgers at mcdonalds",
+      "session_chain": null,
+      "reply": "{\"order\": {\"format_version\": 1, \"chain\": \"mcdonalds\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 2, \"size\": null, \"add_ons\": [], \"item\": \"cheeseburger\"}], \"unsupported\": []}}",
+      "expect": {"problems": ["either"]}
+    },
+    {
+      "id": "err01",
+      "what": "An error kind that doesn't exist",
+      "request": "a burger",
+      "session_chain": null,
+      "reply": "{\"error\": \"too_vague\"}",
+      "expect": {"problems": ["too_vague", "isn't one of"]}
+    },
+    {
+      "id": "err02",
+      "what": "unknown_chain for a chain ComboBite covers",
+      "request": "a whopper from BK",
+      "session_chain": null,
+      "reply": "{\"error\": \"unknown_chain\", \"chain_text\": \"BK\"}",
+      "expect": {"problems": ["Burger King", "covers"]}
+    },
+    {
+      "id": "err03",
+      "what": "unknown_chain without saying which",
+      "request": "a chicken sandwich from chick-fil-a",
+      "session_chain": null,
+      "reply": "{\"error\": \"unknown_chain\"}",
+      "expect": {"problems": ["chain_text"]}
+    },
+    {
+      "id": "err04",
+      "what": "multiple_chains with only one chain",
+      "request": "compare mcdonalds and wendys for a cheap burger",
+      "session_chain": null,
+      "reply": "{\"error\": \"multiple_chains\", \"chains\": [\"mcdonalds\"]}",
+      "expect": {"problems": ["two or more"]}
+    },
+    {
+      "id": "err05",
+      "what": "multiple_chains with a chain ComboBite doesn't cover",
+      "request": "burger at wendys or five guys",
+      "session_chain": null,
+      "reply": "{\"error\": \"multiple_chains\", \"chains\": [\"wendys\", \"five_guys\"]}",
+      "expect": {"problems": ["five_guys"]}
+    },
+    {
+      "id": "err06",
+      "what": "item_not_on_menu for an item that is on the menu",
+      "request": "a frosty at wendys",
+      "session_chain": null,
+      "reply": "{\"error\": \"item_not_on_menu\", \"chain\": \"wendys\", \"item_text\": \"Frosty\", \"fallback_category\": \"dessert\"}",
+      "expect": {"problems": ["Frosty", "is on", "frosty"]}
+    },
+    {
+      "id": "err07",
+      "what": "item_not_on_menu with a fallback category the chain doesn't have",
+      "request": "a Big Mac at Burger King",
+      "session_chain": null,
+      "reply": "{\"error\": \"item_not_on_menu\", \"chain\": \"burger_king\", \"item_text\": \"Big Mac\", \"fallback_category\": \"dessert\"}",
+      "expect": {"error": {"error": "item_not_on_menu", "chain": "burger_king", "item_text": "Big Mac", "fallback_category": null}},
+      "fixes": ["fallback_category"]
+    },
+    {
+      "id": "err08",
+      "what": "item_not_on_menu for a chain ComboBite doesn't cover",
+      "request": "a Big Mac at five guys",
+      "session_chain": null,
+      "reply": "{\"error\": \"item_not_on_menu\", \"chain\": \"five_guys\", \"item_text\": \"Big Mac\", \"fallback_category\": \"burger\"}",
+      "expect": {"problems": ["five_guys"]}
+    },
+    {
+      "id": "err09",
+      "what": "A good not_food reply",
+      "request": "what's the weather tomorrow?",
+      "session_chain": null,
+      "reply": "{\"error\": \"not_food\"}",
+      "expect": {"error": {"error": "not_food"}}
+    },
+    {
+      "id": "err10",
+      "what": "A good item_not_on_menu reply",
+      "request": "a Big Mac at Wendy's",
+      "session_chain": null,
+      "reply": "{\"error\": \"item_not_on_menu\", \"chain\": \"wendys\", \"item_text\": \"Big Mac\", \"fallback_category\": \"burger\"}",
+      "expect": {"error": {"error": "item_not_on_menu", "chain": "wendys", "item_text": "Big Mac", "fallback_category": "burger"}}
+    },
+    {
+      "id": "err11",
+      "what": "A good multiple_chains reply, chain names fixed to ids",
+      "request": "compare mcdonalds and wendys for a cheap burger",
+      "session_chain": null,
+      "reply": "{\"error\": \"multiple_chains\", \"chains\": [\"McDonald's\", \"wendys\"]}",
+      "expect": {"error": {"error": "multiple_chains", "chains": ["mcdonalds", "wendys"]}},
+      "fixes": ["McDonald's"]
+    },
+    {
+      "id": "err12",
+      "what": "multiple_chains naming the same chain twice",
+      "request": "two burgers at mcdonalds",
+      "session_chain": null,
+      "reply": "{\"error\": \"multiple_chains\", \"chains\": [\"mcdonalds\", \"McDonald's\"]}",
+      "expect": {"problems": ["two or more different"]}
+    },
+    {
+      "id": "shape01",
+      "what": "format_version left out",
+      "request": "two cheeseburgers at mcdonalds",
+      "session_chain": null,
+      "reply": "{\"target\": {\"chain\": \"mcdonalds\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 2, \"size\": null, \"add_ons\": [], \"item\": \"cheeseburger\"}], \"unsupported\": []}}",
+      "expect": {"target": {"format_version": 1, "chain": "mcdonalds", "goal": "cheapest", "max_price_cents": null, "min_calories": null, "max_calories": null, "items": [{"quantity": 2, "size": null, "add_ons": [], "item": "cheeseburger"}], "unsupported": []}},
+      "fixes": ["format_version"]
+    },
+    {
+      "id": "shape02",
+      "what": "Wrong format_version",
+      "request": "two cheeseburgers at mcdonalds",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 2, \"chain\": \"mcdonalds\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 2, \"size\": null, \"add_ons\": [], \"item\": \"cheeseburger\"}], \"unsupported\": []}}",
+      "expect": {"problems": ["format_version"]}
+    },
+    {
+      "id": "shape03",
+      "what": "Quantity of 0",
+      "request": "two cheeseburgers at mcdonalds",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"mcdonalds\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 0, \"size\": null, \"add_ons\": [], \"item\": \"cheeseburger\"}], \"unsupported\": []}}",
+      "expect": {"problems": ["items[0].quantity"]}
+    },
+    {
+      "id": "shape04",
+      "what": "Quantity as text",
+      "request": "two cheeseburgers at mcdonalds",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"mcdonalds\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": \"2\", \"size\": null, \"add_ons\": [], \"item\": \"cheeseburger\"}], \"unsupported\": []}}",
+      "expect": {"problems": ["items[0].quantity"]}
+    },
+    {
+      "id": "shape05",
+      "what": "Both item and category",
+      "request": "two cheeseburgers at mcdonalds",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"mcdonalds\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 1, \"size\": null, \"add_ons\": [], \"item\": \"cheeseburger\", \"category\": \"burger\"}], \"unsupported\": []}}",
+      "expect": {"problems": ["items[0]", "exactly one of item or category"]}
+    },
+    {
+      "id": "shape06",
+      "what": "A goal that doesn't exist",
+      "request": "two cheeseburgers at mcdonalds",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"mcdonalds\", \"goal\": \"cheap\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 2, \"size\": null, \"add_ons\": [], \"item\": \"cheeseburger\"}], \"unsupported\": []}}",
+      "expect": {"problems": ["goal"]}
+    },
+    {
+      "id": "shape07",
+      "what": "Budget in dollars with cents",
+      "request": "two cheeseburgers at mcdonalds under $9.50",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"mcdonalds\", \"goal\": \"cheapest\", \"max_price_cents\": 9.5, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 2, \"size\": null, \"add_ons\": [], \"item\": \"cheeseburger\"}], \"unsupported\": []}}",
+      "expect": {"problems": ["max_price_cents"]}
+    },
+    {
+      "id": "chain01",
+      "what": "The chain's name instead of its id",
+      "request": "two cheeseburgers at mcdonalds",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"McDonald's\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 2, \"size\": null, \"add_ons\": [], \"item\": \"cheeseburger\"}], \"unsupported\": []}}",
+      "expect": {"target": {"format_version": 1, "chain": "mcdonalds", "goal": "cheapest", "max_price_cents": null, "min_calories": null, "max_calories": null, "items": [{"quantity": 2, "size": null, "add_ons": [], "item": "cheeseburger"}], "unsupported": []}},
+      "fixes": ["McDonald's"]
+    },
+    {
+      "id": "chain02",
+      "what": "A chain ComboBite doesn't cover",
+      "request": "spicy chicken sandwich from chick-fil-a",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"chick_fil_a\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 1, \"size\": null, \"add_ons\": [], \"category\": \"chicken\"}], \"unsupported\": []}}",
+      "expect": {"problems": ["chick_fil_a", "unknown_chain"]}
+    },
+    {
+      "id": "chain03",
+      "what": "No chain although one was picked this session",
+      "request": "two cheeseburgers",
+      "session_chain": "mcdonalds",
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": null, \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 2, \"size\": null, \"add_ons\": [], \"item\": \"cheeseburger\"}], \"unsupported\": []}}",
+      "expect": {"target": {"format_version": 1, "chain": "mcdonalds", "goal": "cheapest", "max_price_cents": null, "min_calories": null, "max_calories": null, "items": [{"quantity": 2, "size": null, "add_ons": [], "item": "cheeseburger"}], "unsupported": []}},
+      "fixes": ["session"]
+    },
+    {
+      "id": "chain04",
+      "what": "No chain and no session chain, with exact items",
+      "request": "two cheeseburgers",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": null, \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 2, \"size\": null, \"add_ons\": [], \"item\": \"cheeseburger\"}], \"unsupported\": []}}",
+      "expect": {"problems": ["exact items need a chain"]}
+    },
+    {
+      "id": "chain05",
+      "what": "No chain and no session chain, with categories only",
+      "request": "a burger and a drink",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": null, \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 1, \"size\": null, \"add_ons\": [], \"category\": \"burger\"}, {\"quantity\": 1, \"size\": null, \"add_ons\": [], \"category\": \"drink\"}], \"unsupported\": []}}",
+      "expect": {"target": {"format_version": 1, "chain": null, "goal": "cheapest", "max_price_cents": null, "min_calories": null, "max_calories": null, "items": [{"quantity": 1, "size": null, "add_ons": [], "category": "burger"}, {"quantity": 1, "size": null, "add_ons": [], "category": "drink"}], "unsupported": []}}
+    },
+    {
+      "id": "chain06",
+      "what": "A chain whose menu wasn't sent",
+      "request": "at wendys... no wait, taco bel. a crunchwrap",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"taco_bell\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 1, \"size\": null, \"add_ons\": [], \"item\": \"crunchwrap_supreme\"}], \"unsupported\": []}}",
+      "expect": {"need_menu": "taco_bell"}
+    },
+    {
+      "id": "item01",
+      "what": "A made-up item id",
+      "request": "two cheeseburgers at mcdonalds",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"mcdonalds\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 2, \"size\": null, \"add_ons\": [], \"item\": \"cheeseburger_deluxe\"}], \"unsupported\": []}}",
+      "expect": {"problems": ["cheeseburger_deluxe", "isn't on the McDonald's menu"]}
+    },
+    {
+      "id": "item02",
+      "what": "The item's name instead of its id",
+      "request": "a Big Mac at mcdonalds",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"mcdonalds\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 1, \"size\": null, \"add_ons\": [], \"item\": \"Big Mac\"}], \"unsupported\": []}}",
+      "expect": {"target": {"format_version": 1, "chain": "mcdonalds", "goal": "cheapest", "max_price_cents": null, "min_calories": null, "max_calories": null, "items": [{"quantity": 1, "size": null, "add_ons": [], "item": "big_mac"}], "unsupported": []}},
+      "fixes": ["Big Mac"]
+    },
+    {
+      "id": "item03",
+      "what": "Another chain's item",
+      "request": "a big mac at wendys",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"wendys\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 1, \"size\": null, \"add_ons\": [], \"item\": \"big_mac\"}], \"unsupported\": []}}",
+      "expect": {"problems": ["big_mac", "isn't on the Wendy's menu", "item_not_on_menu"]}
+    },
+    {
+      "id": "item04",
+      "what": "A plural category",
+      "request": "two burgers at mcdonalds",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"mcdonalds\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 2, \"size\": null, \"add_ons\": [], \"category\": \"burgers\"}], \"unsupported\": []}}",
+      "expect": {"target": {"format_version": 1, "chain": "mcdonalds", "goal": "cheapest", "max_price_cents": null, "min_calories": null, "max_calories": null, "items": [{"quantity": 2, "size": null, "add_ons": [], "category": "burger"}], "unsupported": []}},
+      "fixes": ["burgers"]
+    },
+    {
+      "id": "item05",
+      "what": "A category the chain doesn't have",
+      "request": "a whopper and a dessert from BK",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"burger_king\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 1, \"size\": null, \"add_ons\": [], \"item\": \"whopper\"}, {\"quantity\": 1, \"size\": null, \"add_ons\": [], \"category\": \"dessert\"}], \"unsupported\": []}}",
+      "expect": {"problems": ["dessert", "Burger King", "burger, chicken, side, drink"]}
+    },
+    {
+      "id": "item06",
+      "what": "A size the item doesn't come in",
+      "request": "a whopper and large fries from BK",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"burger_king\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 1, \"size\": null, \"add_ons\": [], \"item\": \"whopper\"}, {\"quantity\": 1, \"size\": \"large\", \"add_ons\": [], \"item\": \"fries\"}], \"unsupported\": []}}",
+      "expect": {"problems": ["large", "fries", "medium"]}
+    },
+    {
+      "id": "item07",
+      "what": "A size written the customer's way",
+      "request": "10 piece nuggets at mcdonalds",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"mcdonalds\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 1, \"size\": \"10 piece\", \"add_ons\": [], \"item\": \"mcnuggets\"}], \"unsupported\": []}}",
+      "expect": {"target": {"format_version": 1, "chain": "mcdonalds", "goal": "cheapest", "max_price_cents": null, "min_calories": null, "max_calories": null, "items": [{"quantity": 1, "size": "10 pc", "add_ons": [], "item": "mcnuggets"}], "unsupported": []}},
+      "fixes": ["10 piece"]
+    },
+    {
+      "id": "item08",
+      "what": "A size with different capitals",
+      "request": "large fries at mcdonalds",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"mcdonalds\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 1, \"size\": \"Large\", \"add_ons\": [], \"item\": \"fries\"}], \"unsupported\": []}}",
+      "expect": {"target": {"format_version": 1, "chain": "mcdonalds", "goal": "cheapest", "max_price_cents": null, "min_calories": null, "max_calories": null, "items": [{"quantity": 1, "size": "large", "add_ons": [], "item": "fries"}], "unsupported": []}},
+      "fixes": ["Large"]
+    },
+    {
+      "id": "item09",
+      "what": "A size on a one-size item",
+      "request": "a large big mac at mcdonalds",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"mcdonalds\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 1, \"size\": \"large\", \"add_ons\": [], \"item\": \"big_mac\"}], \"unsupported\": []}}",
+      "expect": {"problems": ["big_mac", "one size"]}
+    },
+    {
+      "id": "item10",
+      "what": "A category size that no item in it has",
+      "request": "an extra large drink at mcdonalds",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"mcdonalds\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 1, \"size\": \"extra large\", \"add_ons\": [], \"category\": \"drink\"}], \"unsupported\": []}}",
+      "expect": {"problems": ["extra large", "drink", "small, medium, large"]}
+    },
+    {
+      "id": "item11",
+      "what": "The same item twice",
+      "request": "a cheeseburger and another cheeseburger at mcdonalds",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"mcdonalds\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 1, \"size\": null, \"add_ons\": [], \"item\": \"cheeseburger\"}, {\"quantity\": 1, \"size\": null, \"add_ons\": [], \"item\": \"cheeseburger\"}], \"unsupported\": []}}",
+      "expect": {"target": {"format_version": 1, "chain": "mcdonalds", "goal": "cheapest", "max_price_cents": null, "min_calories": null, "max_calories": null, "items": [{"quantity": 2, "size": null, "add_ons": [], "item": "cheeseburger"}], "unsupported": []}},
+      "fixes": ["combined"]
+    },
+    {
+      "id": "item12",
+      "what": "An add-on the chain doesn't have",
+      "request": "a cheeseburger with bacon at mcdonalds",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"mcdonalds\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 1, \"size\": null, \"add_ons\": [\"add_bacon\"], \"item\": \"cheeseburger\"}], \"unsupported\": []}}",
+      "expect": {"problems": ["add_bacon", "McDonald's has no add-ons"]}
+    },
+    {
+      "id": "item13",
+      "what": "An add-on by name instead of id",
+      "request": "a classic burger with cheese at SBC",
+      "session_chain": null,
+      "sample_chain": true,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"sample_burger\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 1, \"size\": null, \"add_ons\": [\"Add Cheese\"], \"item\": \"classic_burger\"}], \"unsupported\": []}}",
+      "expect": {"target": {"format_version": 1, "chain": "sample_burger", "goal": "cheapest", "max_price_cents": null, "min_calories": null, "max_calories": null, "items": [{"quantity": 1, "size": null, "add_ons": ["add_cheese"], "item": "classic_burger"}], "unsupported": []}},
+      "fixes": ["Add Cheese"]
+    },
+    {
+      "id": "item14",
+      "what": "A made-up add-on",
+      "request": "a classic burger with onion rings on it at SBC",
+      "session_chain": null,
+      "sample_chain": true,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"sample_burger\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 1, \"size\": null, \"add_ons\": [\"add_onion_rings\"], \"item\": \"classic_burger\"}], \"unsupported\": []}}",
+      "expect": {"problems": ["add_onion_rings", "add_cheese, add_bacon"]}
+    },
+    {
+      "id": "num01",
+      "what": "A negative budget",
+      "request": "two cheeseburgers at mcdonalds under $5",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"mcdonalds\", \"goal\": \"cheapest\", \"max_price_cents\": -500, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 2, \"size\": null, \"add_ons\": [], \"item\": \"cheeseburger\"}], \"unsupported\": []}}",
+      "expect": {"problems": ["max_price_cents", "negative"]}
+    },
+    {
+      "id": "num02",
+      "what": "Budget in dollars instead of cents",
+      "request": "two cheeseburgers at mcdonalds under $10",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"mcdonalds\", \"goal\": \"cheapest\", \"max_price_cents\": 10, \"min_calories\": null, \"max_calories\": null, \"items\": [{\"quantity\": 2, \"size\": null, \"add_ons\": [], \"item\": \"cheeseburger\"}], \"unsupported\": []}}",
+      "expect": {"problems": ["max_price_cents", "cents", "1000"]}
+    },
+    {
+      "id": "num03",
+      "what": "A budget in cents that's really small but asked for",
+      "request": "something at mcdonalds for 75 cents",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"mcdonalds\", \"goal\": \"most_calories\", \"max_price_cents\": 75, \"min_calories\": null, \"max_calories\": null, \"items\": [], \"unsupported\": []}}",
+      "expect": {"target": {"format_version": 1, "chain": "mcdonalds", "goal": "most_calories", "max_price_cents": 75, "min_calories": null, "max_calories": null, "items": [], "unsupported": []}}
+    },
+    {
+      "id": "num04",
+      "what": "At least more calories than at most",
+      "request": "at least 800 calories but under 600 at BK",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"burger_king\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": 800, \"max_calories\": 600, \"items\": [], \"unsupported\": []}}",
+      "expect": {"error": {"error": "contradiction", "explain": "at least 800 calories but at most 600"}},
+      "fixes": ["contradiction"]
+    },
+    {
+      "id": "num05",
+      "what": "Budget only but goal cheapest",
+      "request": "what can i get for ten bucks at taco bell",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"taco_bell\", \"goal\": \"cheapest\", \"max_price_cents\": 1000, \"min_calories\": null, \"max_calories\": null, \"items\": [], \"unsupported\": []}}",
+      "expect": {"target": {"format_version": 1, "chain": "taco_bell", "goal": "most_calories", "max_price_cents": 1000, "min_calories": null, "max_calories": null, "items": [], "unsupported": []}},
+      "fixes": ["most_calories"]
+    },
+    {
+      "id": "num06",
+      "what": "most_calories with no budget",
+      "request": "the most food at taco bell",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"taco_bell\", \"goal\": \"most_calories\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [], \"unsupported\": []}}",
+      "expect": {"problems": ["most_calories", "budget"]}
+    },
+    {
+      "id": "num07",
+      "what": "Negative calories",
+      "request": "a burger under -200 calories at mcdonalds",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"mcdonalds\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": -200, \"items\": [{\"quantity\": 1, \"size\": null, \"add_ons\": [], \"category\": \"burger\"}], \"unsupported\": []}}",
+      "expect": {"problems": ["max_calories", "negative"]}
+    },
+    {
+      "id": "num08",
+      "what": "Only a chain: the customer is picking one (task 1.3 asks what they want)",
+      "request": "mcdonalds",
+      "session_chain": null,
+      "reply": "{\"target\": {\"format_version\": 1, \"chain\": \"mcdonalds\", \"goal\": \"cheapest\", \"max_price_cents\": null, \"min_calories\": null, \"max_calories\": null, \"items\": [], \"unsupported\": []}}",
+      "expect": {"target": {"format_version": 1, "chain": "mcdonalds", "goal": "cheapest", "max_price_cents": null, "min_calories": null, "max_calories": null, "items": [], "unsupported": []}}
+    }
+  ]
+}

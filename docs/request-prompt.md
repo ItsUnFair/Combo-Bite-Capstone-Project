@@ -44,8 +44,8 @@ right answer needs.
 | "a Big Mac and a large coke under $9 at mickey d's" | McDonald's | 2,240 tokens |
 | "cheap meal under five dollars" (no chain, none picked) | all four | 2,760 tokens |
 
-If the LLM answers with a chain whose menu wasn't sent, task 2.4 asks again
-with that chain's menu.
+If the LLM answers with a chain whose menu wasn't sent, the reply checks ask
+again with that chain's menu ([reply-checks.md](reply-checks.md)).
 
 ## The reply
 
@@ -61,7 +61,8 @@ an error:
 | `item_not_on_menu` | A specific item the chain doesn't sell (a Big Mac at Wendy's) | `chain`, `item_text`, `fallback_category` |
 
 These are the same kinds as the parser samples (`tests/parser_samples.json`).
-Task 2.4 checks the reply against the menu and asks again when it's wrong;
+The reply checks ([reply-checks.md](reply-checks.md)) check it against the
+menu and ask again when it's wrong;
 task 1.4 uses `fallback_category` to offer, say, any burger instead.
 
 ## Rules worth knowing
@@ -89,7 +90,7 @@ Print the prompt for a request without sending it (no internet or key needed):
 ```
 
 Send it to the LLM and see the reply as it came back, with a first look at
-its shape (the full checks are task 2.4):
+its shape (`--parse` adds the full checks and the retry):
 
 ```
 .\.venv\Scripts\combobite.exe --try-prompt "two cheeseburgers and a large fries at mcdonalds"
