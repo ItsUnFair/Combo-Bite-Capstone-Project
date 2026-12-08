@@ -77,7 +77,10 @@ the loaded menu data:
 
 ## LLM replies
 
-The LLM is asked to reply in this same format. Its reply can still be
-wrong in ways a checked target can't be, such as a chain ComboBite doesn't
-cover, several chains at once, or an item that isn't on the menu. The reply
-checks catch those before a `Target` ever reaches the engine.
+The LLM is asked to reply with `{"target": {...}}` in this format, or with an
+error such as `{"error": "unknown_chain", "chain_text": "Chick-fil-A"}` when
+the request can't become a target. The prompt and the error kinds are in
+[request-prompt.md](request-prompt.md). A reply can still be wrong in ways a
+checked target can't be, such as a chain ComboBite doesn't cover or an item
+that isn't on the menu. The reply checks (task 2.4) catch those before a
+`Target` ever reaches the engine.

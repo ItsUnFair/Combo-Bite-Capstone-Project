@@ -6,16 +6,20 @@ Working so far:
   combobite --test-optimizer [--case <id>]   (task 8.2, runs the hand-calculated optimizer cases)
   combobite --refresh-prices --near <ZIP or address>   (pulls one store's prices per chain)
   combobite --check-llm                      (task 2.2, checks Groq and the Claude backup)
+  combobite --show-prompt "<request>"        (task 2.3, prints what would be sent to the LLM)
+  combobite --try-prompt "<request>"         (task 2.3, sends it and prints the LLM's reply)
 The real command loop and chain selection come in tasks 1.2 and 1.3.
 """
 
 import argparse
+import json
 import os
 import sys
 from pathlib import Path
 
 from combobite import __version__
 from combobite import llm
+from combobite import prompt as request_prompt
 from combobite.engine import (
     DEFAULT_DATA_FOLDER,
     EngineNotFound,
@@ -25,6 +29,7 @@ from combobite.engine import (
     start_up,
 )
 from combobite.prices import run_refresh
+from combobite.target import Target, TargetFormatError
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -50,6 +55,13 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="check that the LLM answers: Groq (GROQ_API_KEY) and the Claude backup (ANTHROPIC_API_KEY); see docs/llm.md",
     )
+    prompts = parser.add_argument_group("the request prompt (see docs/request-prompt.md)")
+    prompts.add_argument("--show-prompt", metavar="REQUEST",
+                         help="print the prompt for this request without sending it (no internet needed)")
+    prompts.add_argument("--try-prompt", metavar="REQUEST",
+                         help="send this request's prompt to the LLM and print its reply as-is")
+    prompts.add_argument("--session-chain", metavar="ID",
+                         help="with --show-prompt or --try-prompt, the chain already picked (e.g. mcdonalds)")
     tests = parser.add_argument_group("developer tests (see tests/README.md)")
     tests.add_argument(
         "--test-optimizer",
@@ -77,8 +89,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.case and not args.test_optimizer:
         parser.error("--case only works with --test-optimizer")
+    if args.session_chain and not (args.show_prompt or args.try_prompt):
+        parser.error("--session-chain only works with --show-prompt or --try-prompt")
     if args.check_llm:
         return check_llm()
+    if args.show_prompt is not None:
+        return show_prompt(args.show_prompt, args.data, args.session_chain)
+    if args.try_prompt is not None:
+        return try_prompt(args.try_prompt, args.data, args.session_chain)
     if args.test_optimizer:
         return run_test_optimizer(args.case)
     if args.check_data:
@@ -136,6 +154,71 @@ def check_llm(environ=None, **options) -> int:
     if len(clients) > 1:
         print(f"ComboBite tries {names[0]} first and uses {names[1]} if {names[0]} can't answer.")
     return 0
+
+
+def _build_prompt(request: str, data_folder, session_chain):
+    """The prompt for a request, from the chains the engine loads. Prints the
+    problem and returns None when it can't be built."""
+    try:
+        report = start_up(data_folder)
+        return request_prompt.build_prompt(request, report.chains, session_chain)
+    except (EngineNotFound, StartupProblem, ValueError) as problem:
+        print(problem, file=sys.stderr)
+        return None
+
+
+def show_prompt(request: str, data_folder=DEFAULT_DATA_FOLDER, session_chain=None) -> int:
+    """`combobite --show-prompt "<request>"` (task 2.3): prints exactly what would
+    be sent to the LLM, without sending it."""
+    built = _build_prompt(request, data_folder, session_chain)
+    if built is None:
+        return 2
+    print("=== Instructions (system) ===")
+    print(built.system)
+    print()
+    print("=== Message ===")
+    print(built.messages[0]["content"])
+    print()
+    print(f"Prompt version {built.version}; menus included: {', '.join(built.menus)}; "
+          f"about {built.approx_tokens} tokens. No prices are sent.")
+    return 0
+
+
+def try_prompt(request: str, data_folder=DEFAULT_DATA_FOLDER, session_chain=None, environ=None, **options) -> int:
+    """`combobite --try-prompt "<request>"` (task 2.3): sends the prompt to the LLM
+    and prints the reply as it came back, with a first look at its shape. The
+    full checks against the menu, and asking again, are task 2.4."""
+    built = _build_prompt(request, data_folder, session_chain)
+    if built is None:
+        return 2
+    try:
+        client = llm.client_from_env(**({"environ": environ} if environ is not None else {}), **options)
+        reply = client.complete(built.system, built.messages, request_prompt.REPLY_MAX_TOKENS)
+    except llm.LLMUnavailable as problem:
+        print(f"The LLM can't be used: {problem}", file=sys.stderr)
+        return 2
+    print(f"{reply.service or 'LLM'} ({reply.model}) answered in {reply.seconds:.2f} seconds "
+          f"({reply.input_tokens} + {reply.output_tokens} tokens); menus sent: {', '.join(built.menus)}.")
+    try:
+        data = json.loads(reply.text)
+    except json.JSONDecodeError:
+        print(reply.text)
+        print("The reply isn't JSON. Task 2.4 will ask again in this case.")
+        return 1
+    print(json.dumps(data, indent=2))
+    if isinstance(data, dict) and isinstance(data.get("target"), dict):
+        try:
+            Target.from_dict(data["target"])
+        except TargetFormatError as problem:
+            print(f"The reply is a target, but its shape is wrong: {problem}")
+            return 1
+        print("The reply is a target with the right shape. Checking it against the menu comes in task 2.4.")
+        return 0
+    if isinstance(data, dict) and data.get("error") in request_prompt.ERROR_KINDS:
+        print(f"The reply is an error: {data['error']}.")
+        return 0
+    print("The reply is JSON, but neither a target nor a known error.")
+    return 1
 
 
 def _names(names: list[str]) -> str:

@@ -17,7 +17,7 @@ then explains why.
 | Front end | Python 3.10+ | `frontend/` | The `combobite` command, LLM request parsing, output and explanations |
 | Menu data | JSON | `data/` | One file per chain (`data/chains/`), plus a format example in `data/sample/` |
 | Test data | JSON | `tests/` | Target examples and parser sample requests shared by both halves |
-| Docs | Markdown | `docs/` | [Data file format](docs/data-format.md), [target format](docs/target-format.md), [price refresh](docs/price-refresh.md), [optimizer rules](docs/optimizer-rules.md), [LLM connection](docs/llm.md) |
+| Docs | Markdown | `docs/` | [Data file format](docs/data-format.md), [target format](docs/target-format.md), [price refresh](docs/price-refresh.md), [optimizer rules](docs/optimizer-rules.md), [LLM connection](docs/llm.md), [request prompt](docs/request-prompt.md) |
 
 Chains covered: McDonald's, Wendy's, Burger King and Taco Bell. Their prices
 are national-average estimates until they're checked at one store; see
@@ -182,3 +182,13 @@ combobite --check-llm
 
 Without a key, or without internet, everything except that one step still
 works. See [docs/llm.md](docs/llm.md).
+
+To see the prompt a request turns into (built from menu names, never
+prices), or what the LLM answers:
+
+```
+combobite --show-prompt "a whopper meal from BK"
+combobite --try-prompt "two cheeseburgers and a large fries at mcdonalds"
+```
+
+See [docs/request-prompt.md](docs/request-prompt.md).
