@@ -5,6 +5,7 @@ Working so far:
   combobite --check-data [--data <folder>]   (task 6.4, runs the C++ engine's checks)
   combobite --test-optimizer [--case <id>]   (task 8.2, runs the hand-calculated optimizer cases)
   combobite --test-parser [--sample <id>]    (task 9.2, runs the parser samples through the LLM 3 times)
+  combobite --combine-results <files>        (task 9.3, one pass rate from results saved with --save)
   combobite --refresh-prices --near <ZIP or address>   (pulls one store's prices per chain)
   combobite --check-llm                      (task 2.2, checks Groq and the Claude backup)
   combobite --show-prompt "<request>"        (task 2.3, prints what would be sent to the LLM)
@@ -100,6 +101,9 @@ def build_parser() -> argparse.ArgumentParser:
                        help="with --test-parser, the Groq model to test (default: the one ComboBite uses)")
     tests.add_argument("--save", metavar="FILE",
                        help="with --test-parser, also save the results as JSON (for recording prompt changes)")
+    tests.add_argument("--combine-results", metavar="FILE", nargs="+",
+                       help="add up parser results saved with --save (e.g. a suite split over two days) into one "
+                            "pass rate (task 9.3)")
     refresh = parser.add_argument_group("refreshing prices (see docs/price-refresh.md)")
     refresh.add_argument(
         "--refresh-prices",
@@ -131,6 +135,8 @@ def main(argv: list[str] | None = None) -> int:
         return check_llm()
     if args.test_parser:
         return test_parser(args.data, args.sample, args.kind, args.runs, args.model, args.save)
+    if args.combine_results:
+        return combine_results(args.combine_results)
     if args.show_prompt is not None:
         return show_prompt(args.show_prompt, args.data, args.session_chain)
     if args.try_prompt is not None:
@@ -392,6 +398,18 @@ def test_parser(data_folder=DEFAULT_DATA_FOLDER, samples=(), kinds=(), runs=pars
         Path(save).write_text(json.dumps(result.to_dict(), indent=2) + "\n", encoding="utf-8")
         print(f"Saved the results to {save}.")
     return 0 if result.ok else 1
+
+
+def combine_results(files) -> int:
+    """`combobite --combine-results A.json B.json` (task 9.3): one pass rate for
+    a prompt version from results saved on different days."""
+    try:
+        total = parser_tests.combine([json.loads(Path(f).read_text(encoding="utf-8")) for f in files])
+    except (OSError, ValueError, KeyError) as problem:
+        print(f"Couldn't combine those results: {problem}", file=sys.stderr)
+        return 2
+    print("\n".join(parser_tests.combined_lines(total)))
+    return 0
 
 
 class _Unavailable:

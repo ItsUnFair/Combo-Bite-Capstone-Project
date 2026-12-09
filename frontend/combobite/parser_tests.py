@@ -434,3 +434,53 @@ def estimate_line(samples: int, runs: int) -> str:
         line += (f" That's more than the free {TOKENS_PER_DAY:,} tokens a day, so the run may stop part way; "
                  "use --kind or --sample to split it across days.")
     return line
+
+
+# ------------------------------------------- combining saved results (9.3) -
+
+
+def combine(saved: list) -> dict:
+    """Adds up results saved with --save (for example a full suite split over
+    two days), so each prompt change gets one pass rate. A sample in more than
+    one file counts from the last file. Raises ValueError when the files are
+    from different prompt versions or models, since their pass rates don't add."""
+    if not saved:
+        raise ValueError("no results to combine")
+    versions = {d.get("prompt_version") for d in saved}
+    models = {d.get("model") for d in saved}
+    if len(versions) > 1 or len(models) > 1:
+        raise ValueError(f"these results are from different prompts or models (prompt versions "
+                         f"{sorted(map(str, versions))}, models {sorted(map(str, models))}); combine one at a time")
+    by_id = {}
+    for data in saved:
+        for result in data["results"]:
+            by_id[result["id"]] = result
+    results = list(by_id.values())
+    count = {status: sum(r["status"] == status for r in results) for status in ("pass", "inconsistent", "fail",
+                                                                                  "skipped")}
+    return {
+        "prompt_version": versions.pop(), "model": models.pop(), "samples": count, "results": results,
+        "runs_matched": sum(r["matched"] for r in results), "runs_done": sum(r["runs"] for r in results),
+        "tokens": sum(d.get("tokens", 0) for d in saved), "files": len(saved),
+    }
+
+
+def combined_lines(total: dict) -> list:
+    """The combined pass rate, what didn't always match, and a line for the work log."""
+    count, done, matched = total["samples"], total["runs_done"], total["runs_matched"]
+    rate = f"{matched / done:.1%}" if done else "n/a"
+    ran = len(total["results"]) - count["skipped"]
+    lines = [f"Prompt version {total['prompt_version']}, model {total['model']}, from {total['files']} file(s):",
+             f"  Samples: {count['pass']} matched every run, {count['inconsistent']} sometimes, {count['fail']} never, "
+             f"{count['skipped']} skipped.",
+             f"  Runs matched: {matched} of {done} ({rate})."]
+    for r in total["results"]:
+        if r["status"] in ("inconsistent", "fail"):
+            lines.append(f"  {r['id']}: {r['matched']} of {r['runs']}")
+            for differences in r["differences"]:
+                lines.append(f"      {'; '.join(differences)}")
+    lines.append("For the work log:")
+    lines.append(f"  Prompt v{total['prompt_version']} ({total['model']}): {count['pass']} of {ran} samples matched "
+                 f"every run; {matched} of {done} runs matched ({rate}).")
+    return lines
+

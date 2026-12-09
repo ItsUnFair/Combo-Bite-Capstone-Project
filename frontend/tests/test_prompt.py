@@ -305,3 +305,13 @@ def test_try_prompt_flags_bad_replies(loaded, capsys, reply, words):
 def test_try_prompt_without_a_key(loaded, capsys):
     assert try_prompt("a whopper from BK", environ={}) == 2
     assert "No LLM API key is set" in capsys.readouterr().err
+
+
+def test_version_2_reads_an_item_name_as_the_item():
+    """Task 9.3: in version 1, Groq once read "fries" at Wendy's as "any side"
+    (parser sample c02, 2 of 3 runs). Version 2 adds a rule and an example."""
+    assert prompt.PROMPT_VERSION >= 2
+    assert 'A plain word that is the whole name of an item on that chain\'s menu means that item' in prompt.INSTRUCTIONS
+    example = next(reply for request, _, reply in prompt.EXAMPLES if request == "tenders and fries")
+    assert {"item": "fries", "quantity": 1, "size": None, "add_ons": []} in example["target"]["items"]
+

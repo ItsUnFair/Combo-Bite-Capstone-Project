@@ -24,6 +24,10 @@ field with the sample's answer. The code is `frontend/combobite/parser_tests.py`
 | `--model NAME` | Test another Groq model, such as `openai/gpt-oss-20b`, without changing the one ComboBite uses. |
 | `--save FILE` | Also save the results as JSON: pass rate, prompt version, model, and every difference. Task 9.3 records these after each prompt change. |
 
+`--combine-results A.json B.json` adds up results saved on different days
+into one pass rate for that prompt version, and prints a line for the work
+log ([prompt-changes.md](prompt-changes.md)).
+
 ## The report
 
 ```

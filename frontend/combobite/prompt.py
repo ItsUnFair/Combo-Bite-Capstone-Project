@@ -28,7 +28,7 @@ from dataclasses import dataclass
 
 from combobite.engine import ChainMenu
 
-PROMPT_VERSION = 1  # bump when the instructions change, so parser test results (task 9.2) can say which prompt they used
+PROMPT_VERSION = 2  # bump when the instructions change, so parser test results (task 9.2) can say which prompt they used
 MAX_REQUEST_CHARS = 500  # a food order fits easily; longer text is refused before it reaches the LLM
 REPLY_MAX_TOKENS = 512  # a target in JSON is about 100 tokens
 
@@ -106,6 +106,9 @@ the chain has no such add-on), and anything else that isn't food, quantity, size
 short names, brand names and typos ("coke" is the menu's Coca-Cola, "chesseburger" is cheeseburger, "a fry" is fries).
 - Use "category" with one of that chain's categories for general wording ("a burger", "something to drink", \
 "a chicken sandwich" when the chain has several). Only use categories from that chain's list.
+- A plain word that is the whole name of an item on that chain's menu means that item, not its category: \
+"fries" at a chain with an item named Fries is {"item": "fries"}, never {"category": "side"}. Use a category only \
+when no item on that menu has that name.
 - A soda or flavor the menu doesn't list by name (fountain drinks come in many flavors) is {"category": "drink"}.
 - A meal or combo ("a Whopper meal", "the 10 piece combo") means the item plus {"category": "side"} plus \
 {"category": "drink"}. A size on the meal ("large meal") goes on the side and the drink. ComboBite checks every \
@@ -169,6 +172,12 @@ EXAMPLES = [
                            {"category": "side", "quantity": 1, "size": "large", "add_ons": []},
                            {"category": "drink", "quantity": 1, "size": "large", "add_ons": []}],
                  "unsupported": ["no ice"]}}),
+    ("tenders and fries", "example_grill",
+     {"target": {"format_version": 1, "chain": "example_grill", "goal": "cheapest", "max_price_cents": None,
+                 "min_calories": None, "max_calories": None,
+                 "items": [{"item": "tenders", "quantity": 1, "size": None, "add_ons": []},
+                           {"item": "fries", "quantity": 1, "size": None, "add_ons": []}],
+                 "unsupported": []}}),
     ("a burger for each of us (3), at least 1500 cal total", "example_grill",
      {"target": {"format_version": 1, "chain": "example_grill", "goal": "cheapest", "max_price_cents": None,
                  "min_calories": 1500, "max_calories": None,

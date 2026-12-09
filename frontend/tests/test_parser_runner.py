@@ -323,7 +323,7 @@ def test_command_runs_the_samples(loaded, capsys):
                        transport=groq_from_samples(), **no_waiting())
     out = capsys.readouterr().out
     assert code == 0
-    assert "Parser tests (task 9.2): prompt version 1, model openai/gpt-oss-120b." in out
+    assert f"Parser tests (task 9.2): prompt version {prompt.PROMPT_VERSION}, model openai/gpt-oss-120b." in out
     assert "2 samples x 3 runs = 6 calls" in out
     assert "  p01  pass      3 of 3" in out and "  e05  pass      3 of 3" in out
     assert "Samples: 2 matched every run, 0 sometimes, 0 never, 0 skipped." in out
@@ -384,3 +384,52 @@ def test_parser_options_need_test_parser(capsys):
             main(args)
     with pytest.raises(SystemExit):
         main(["--test-parser", "--runs", "0"])
+
+
+# ------------------------------------------- combining saved results (9.3) -
+
+def saved(results, version=1, model="openai/gpt-oss-120b", tokens=1000):
+    return {"prompt_version": version, "model": model, "tokens": tokens, "results": [
+        {"id": i, "status": st, "matched": m, "runs": 0 if st == "skipped" else 3, "differences": d, "bad_replies": []}
+        for i, st, m, d in results]}
+
+
+DAY1 = saved([("p01", "pass", 3, []), ("p02", "pass", 3, [])])
+DAY2 = saved([("c02", "inconsistent", 2, [["items: missing 1 x fries", "items: extra 1 x any side"]]),
+              ("e01", "pass", 3, [])])
+
+
+def test_combine_two_days():
+    total = parser_tests.combine([DAY1, DAY2])
+    assert total["samples"] == {"pass": 3, "inconsistent": 1, "fail": 0, "skipped": 0}
+    assert (total["runs_matched"], total["runs_done"], total["tokens"]) == (11, 12, 2000)
+    lines = parser_tests.combined_lines(total)
+    assert "  c02: 2 of 3" in lines and "      items: missing 1 x fries; items: extra 1 x any side" in lines
+    assert lines[-1] == ("  Prompt v1 (openai/gpt-oss-120b): 3 of 4 samples matched every run; 11 of 12 runs "
+                         "matched (91.7%).")
+
+
+def test_a_rerun_sample_counts_from_the_last_file():
+    rerun = saved([("c02", "pass", 3, [])])
+    assert parser_tests.combine([DAY2, rerun])["samples"]["pass"] == 2
+
+
+@pytest.mark.parametrize("other", [saved([], version=2), saved([], model="openai/gpt-oss-20b")])
+def test_different_prompts_or_models_dont_add_up(other):
+    with pytest.raises(ValueError, match="different prompts or models"):
+        parser_tests.combine([DAY1, other])
+
+
+def test_skipped_samples_dont_count_as_run():
+    total = parser_tests.combine([saved([("p01", "pass", 3, []), ("p02", "skipped", 0, [])])])
+    assert parser_tests.combined_lines(total)[-1].endswith("1 of 1 samples matched every run; 3 of 3 runs matched "
+                                                           "(100.0%).")
+
+
+def test_combine_results_command(tmp_path, capsys):
+    a, b = tmp_path / "day1.json", tmp_path / "day2.json"
+    a.write_text(json.dumps(DAY1)), b.write_text(json.dumps(DAY2))
+    assert main(["--combine-results", str(a), str(b)]) == 0
+    assert "Runs matched: 11 of 12 (91.7%)." in capsys.readouterr().out
+    assert main(["--combine-results", str(tmp_path / "missing.json")]) == 2
+    assert "Couldn't combine those results" in capsys.readouterr().err
