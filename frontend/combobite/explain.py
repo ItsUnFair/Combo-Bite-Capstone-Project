@@ -266,16 +266,20 @@ MONTHS = ["January", "February", "March", "April", "May", "June", "July", "Augus
           "November", "December"]
 
 
-def price_notice(chain) -> str | None:
-    """The last line of every explanation: when and where the prices were
-    checked, and that the register total may differ."""
-    checked = getattr(chain, "prices_checked", None) or {}
-    when = checked.get("date")
+def price_notice_date(when):
+    """"October 25, 2026" from "2026-10-25"; anything else as it is."""
     try:
         day = date.fromisoformat(when)
-        when = f"{MONTHS[day.month - 1]} {day.day}, {day.year}"
+        return f"{MONTHS[day.month - 1]} {day.day}, {day.year}"
     except (TypeError, ValueError):
-        pass
+        return when
+
+
+def price_notice(chain) -> str | None:
+    """The last line of every explanation: when the prices were checked, and
+    that the register total may differ."""
+    checked = getattr(chain, "prices_checked", None) or {}
+    when = price_notice_date(checked.get("date"))
     first = f"{chain.name} prices were last checked on {when}. " if when else ""
     return (first + "Prices vary by location and don't include tax, so the total at the register may "
             "differ.") if chain is not None else None

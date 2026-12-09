@@ -134,7 +134,8 @@ the cheapest order. Type another request, `help` for examples, or `quit` (or
 press Ctrl+Z then Enter on Windows, Ctrl+D on Mac and Linux) to leave. The
 chain from your last request is used until you name another; if you haven't
 named one yet, ComboBite lists them by number to pick from, and `chains`
-shows the list any time. See
+shows the list any time. If a chain's prices were last checked over 90 days
+ago, ComboBite warns you once when you pick it. See
 [docs/ordering-prompt.md](docs/ordering-prompt.md).
 
 ## Check the menu data

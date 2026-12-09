@@ -108,6 +108,27 @@ Chain names can be written many ways ("Mickey D's", "McD", "BK"). Each
 chain's data file has a list of nicknames: the LLM maps names onto them, and
 the numbered list accepts them too.
 
+## Old prices (task 7.2)
+
+Every chain's data file records the date its prices were checked. When the
+customer picks or names a chain whose prices are over 90 days old (the
+engine works this out at startup, task 7.1), ComboBite warns them before
+the search, and carries on:
+
+```
+> a baconator at wendys
+Heads up: Wendy's prices were last checked on August 30, 2026 (100 days ago),
+so they may be out of date. I'll still use them, but the total at the register
+may be different.
+Looking for: Wendy's, Baconator
+```
+
+The warning shows once per session for each chain, not on every request
+(the workbook's risk for this task), however the chain was picked: named in
+a request, chosen from the numbered list, or with the `chains` command. To
+clear it, refresh the chain's prices (`combobite --refresh-prices`) or
+update the date after checking them by hand.
+
 ## Items the chain doesn't sell (task 1.4)
 
 When a request names an item the chain doesn't sell, ComboBite says so and
@@ -154,6 +175,12 @@ workbook's test: no chain (by number, name and nickname, and a chain without
 that food or size), a bad number, an unknown chain, two chains (picking,
 only the named ones, cancelling), and switching chains mid-session, plus the
 `chains` command.
+
+`frontend/tests/test_stale_prices.py` covers task 7.2, following the
+workbook's test: it copies the data, sets one file's date back 100 days, and
+picks that chain (by name, from the list, with `chains`, and through the
+whole program with no LLM), checking the warning shows once per session and
+the order still comes. It also checks 90 days is fine and 91 is old.
 
 `frontend/tests/test_not_sold.py` covers task 1.4, following the workbook's
 test: four mismatched requests (a Big Mac at Wendy's, a Frosty at

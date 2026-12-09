@@ -34,6 +34,10 @@ numbers (task 5.1).
 It covers the special cases too, and ends with the date the prices were
 checked (task 5.2).
 
+When the customer picks or names a chain whose prices are over 90 days old,
+ComboBite warns once per session that they may be out of date, and carries
+on (task 7.2).
+
 Still to come: the full help text (10.2).
 """
 
@@ -43,12 +47,13 @@ from dataclasses import dataclass, field
 
 import json
 import re
+import textwrap
 
 from combobite import engine, ignored, llm, reply
 from combobite.prompt import RequestTooLong
 from combobite.questions import CANCEL_WORDS, BadAnswer, Cancelled, ConsoleIO, read_chain, understand
 from combobite.display import calorie_note, no_order_lines, order_lines
-from combobite.explain import nearest_lines, why_lines
+from combobite.explain import nearest_lines, price_notice_date, why_lines
 from combobite.summary import looking_for, money
 
 QUIT_WORDS = {"quit", "exit", "q", "bye", "goodbye"}
@@ -85,6 +90,7 @@ class Session:
     solver: object = engine.solve
     make_client: object = llm.client_from_env
     chain: str | None = None  # remembered between requests
+    warned: set = field(default_factory=set)  # chains already warned about old prices (task 7.2)
 
     # ----------------------------------------------------------- the loop --
 
@@ -165,7 +171,7 @@ class Session:
                 return
         if target.chain != self.chain and self.chain is not None:
             self.io.tell(f"Switching to {self._name(target.chain)}.")
-        self.chain = target.chain
+        self.use_chain(target.chain)
         if not target.items and target.max_price_cents is None and target.min_calories is None \
                 and target.max_calories is None:
             # Only a chain ("wendys"): the customer is picking one.
@@ -225,6 +231,18 @@ class Session:
             except BadAnswer as problem:
                 self.io.tell(f"  {problem}")
 
+    def use_chain(self, chain_id: str) -> None:
+        """Every way a chain gets picked (named, chosen from the list, the
+        `chains` command) comes through here. Task 7.2: the first time in a
+        session a chain with prices over 90 days old is used, say so."""
+        self.chain = chain_id
+        chain = self.report.chain(chain_id)
+        if chain is None or not chain.prices_stale or chain_id in self.warned:
+            return
+        self.warned.add(chain_id)
+        for line in stale_warning(chain):
+            self.io.tell(line)
+
     def switch_chain(self) -> None:
         """The `chains` command: see the chains, and switch if wanted."""
         if self.chain:
@@ -234,7 +252,7 @@ class Session:
         chain_id = self.pick_chain("Pick a number or name to switch (Enter to keep things as they are): ")
         if chain_id is None or chain_id == self.chain:
             return
-        self.chain = chain_id
+        self.use_chain(chain_id)
         self.io.tell(f"OK, {self._name(chain_id)}. What would you like?")
 
     def pick_chain_for(self, target):
@@ -330,6 +348,16 @@ class Session:
             return
         for line in order_lines(result, chain) + calorie_note(result, chain) + why_lines(result, target, chain):
             self.io.tell(line)
+
+
+def stale_warning(chain) -> list:
+    """The old-prices warning (task 7.2), wrapped under 80 characters."""
+    checked = (chain.prices_checked or {}).get("date")
+    when = price_notice_date(checked) if checked else "a while ago"
+    age = f" ({chain.price_age_days} days ago)" if chain.price_age_days is not None else ""
+    text = (f"Heads up: {chain.name} prices were last checked on {when}{age}, so they may be out of date. "
+            "I'll still use them, but the total at the register may be different.")
+    return textwrap.wrap(text, width=80, break_on_hyphens=False)
 
 
 def _key(text: str) -> str:
