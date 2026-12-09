@@ -200,9 +200,12 @@ def show(result):
 
 
 def test_a_bundle_and_a_single_item():
-    assert show(ORDER) == ["Order this:", "  1 x 2 for $6 Mix & Match", "          2 x Big Mac",
-                           "  1 x large World Famous Fries", "Total: $10.49, 1,640 calories",
-                           "Ordered one at a time it would cost $16.47, so this saves $5.98."]
+    lines = show(ORDER)
+    assert lines[:5] == ["Order this:", "  1 x 2 for $6 Mix & Match", "          2 x Big Mac",
+                         "  1 x large World Famous Fries", "Total: $10.49, 1,640 calories"]
+    assert lines[5] == "Why this order:"
+    assert " ".join(l.strip() for l in lines[6:]) == (
+        "- Ordered one at a time, these items would cost $16.47, so the 2 for $6 Mix & Match saves you $5.98.")
 
 
 def test_a_combo_with_an_upsize():

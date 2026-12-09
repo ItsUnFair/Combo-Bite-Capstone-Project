@@ -32,7 +32,8 @@ Total: $14.08, 1,550 calories
 - The same thing twice inside a deal is counted (`2 x Big Mac`).
 - Quantities line up when one is 10.
 - The total line marks calories as "at least" when some items have no
-  calorie data, and a note under it says which ones (below).
+  calorie data, or "calories unknown" when none of them have any, and a note
+  under it says which ones (below).
 
 Depending on the menu, the answer may be a combo, a bundle, separate items
 or a mix, and it can differ from what the customer would have guessed:
@@ -45,6 +46,8 @@ The workbook's risk for this task: long item names can make lines ragged in
 narrow terminals. Every line stays under 80 characters (the default Windows
 terminal width). A long name wraps under itself rather than under the count,
 and what's in a deal wraps under its own indent.
+
+Under the order comes "Why this order" ([why-this-order.md](why-this-order.md)).
 
 ## Where the numbers come from
 

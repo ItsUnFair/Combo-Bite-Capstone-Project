@@ -28,8 +28,11 @@ The order is shown the way it's placed at the counter (task 4.1).
 When nothing meets the whole target, it says which part can't be met and
 shows the nearest orders with one limit dropped (task 4.2).
 
-Still to come in later tasks: "Why this order" (5.1) and the full help text
-(10.2).
+Under the order, "Why this order" explains it with the optimizer's own
+numbers (task 5.1).
+
+Still to come in later tasks: the explanation's special cases and price
+notice (5.2) and the full help text (10.2).
 """
 
 from __future__ import annotations
@@ -43,6 +46,7 @@ from combobite import engine, ignored, llm, reply
 from combobite.prompt import RequestTooLong
 from combobite.questions import CANCEL_WORDS, BadAnswer, Cancelled, ConsoleIO, read_chain, understand
 from combobite.display import calorie_note, no_order_lines, order_lines
+from combobite.explain import why_lines
 from combobite.summary import looking_for, money
 
 QUIT_WORDS = {"quit", "exit", "q", "bye", "goodbye"}
@@ -312,8 +316,7 @@ class Session:
     def show_result(self, result: dict, target) -> None:
         """The engine's answer: the order the way it's placed (task 4.1), or
         what can't be met and the nearest orders (task 4.2), with a note about
-        items that have no calorie data. Task 5.1 replaces the savings line
-        with "Why this order"."""
+        items that have no calorie data, then "Why this order" (task 5.1)."""
         chain = self.report.chain(self.chain)
         kind = result["result"]
         if kind == "too_many_items":
@@ -323,11 +326,8 @@ class Session:
             for line in no_order_lines(result, target, chain):
                 self.io.tell(line)
             return
-        for line in order_lines(result, chain) + calorie_note(result, chain):
+        for line in order_lines(result, chain) + calorie_note(result, chain) + why_lines(result, target, chain):
             self.io.tell(line)
-        if not result.get("all_single_items") and result.get("savings_cents", 0) > 0:
-            self.io.tell(f"Ordered one at a time it would cost {money(result['separately_cents'])}, "
-                         f"so this saves {money(result['savings_cents'])}.")
 
 
 def _key(text: str) -> str:

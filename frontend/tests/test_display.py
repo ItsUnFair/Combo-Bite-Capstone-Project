@@ -164,3 +164,9 @@ def test_real_results(target, kinds):
         assert deals and len(singles) >= 2
     else:
         assert deals
+
+
+def test_a_total_with_no_calorie_data_at_all_says_unknown():
+    # A small Pepsi at Taco Bell has no calorie data: not "at least 0 calories".
+    assert display.total_line({"total_cents": 299, "calories": 0, "calories_complete": False}) == \
+        "Total: $2.99, calories unknown"

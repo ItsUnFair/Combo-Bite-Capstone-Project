@@ -69,8 +69,9 @@ Commands work in any capitals and with a trailing period ("Quit.").
    total ([order-display.md](order-display.md)), and the savings over ordering
    one at a time. When nothing meets every limit, it says which part can't
    be met and shows the nearest orders with one limit dropped, and it says
-   when items were left out for having no calorie data (task 4.2). Task 5.1
-   adds "Why this order".
+   when items were left out for having no calorie data (task 4.2). Under the
+   order, "Why this order" explains it with the optimizer's own numbers
+   ([why-this-order.md](why-this-order.md)).
 
 ## Picking the chain (task 1.3)
 

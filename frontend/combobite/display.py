@@ -106,10 +106,11 @@ def entry_lines(entry: dict, names: Names, width: int = WIDTH, quantity_width: i
 def total_line(result: dict) -> str:
     """"Total: $10.49, 1,640 calories". When some items have no calorie data
     the total is marked as at least that many (task 4.2 says more)."""
-    calories = f"{result['calories']:,}"
     if not result.get("calories_complete", True):
-        calories = f"at least {calories}"
-    return f"Total: {money(result['total_cents'])}, {calories} calories"
+        if result["calories"] == 0:
+            return f"Total: {money(result['total_cents'])}, calories unknown"
+        return f"Total: {money(result['total_cents'])}, at least {result['calories']:,} calories"
+    return f"Total: {money(result['total_cents'])}, {result['calories']:,} calories"
 
 
 def order_lines(result: dict, chain, width: int = WIDTH) -> list:
