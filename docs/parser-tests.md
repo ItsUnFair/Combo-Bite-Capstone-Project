@@ -68,7 +68,9 @@ against the closest one.
   flagged that the sample doesn't expect is a difference.
 - **Errors** match on the kind and their details: the chain and fallback
   category exactly; the customer's words (`item_text`, `chain_text`) loosely;
-  `multiple_chains` in any order.
+  `multiple_chains` in any order. When a target was wanted and an error came
+  back, the difference names the words the error was about, such as
+  `wanted a target, got error item_not_on_menu ("bacanator")`.
 - **A reply that can't be used** even after asking again is a failure, and
   its raw text is printed under the sample (use case 9).
 

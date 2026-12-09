@@ -315,3 +315,22 @@ def test_version_2_reads_an_item_name_as_the_item():
     example = next(reply for request, _, reply in prompt.EXAMPLES if request == "tenders and fries")
     assert {"item": "fries", "quantity": 1, "size": None, "add_ons": []} in example["target"]["items"]
 
+
+def test_version_3_keeps_typos_and_diet_words_from_changing_the_item():
+    """Task 9.3: with version 2, Groq once called "bacanator" not on the menu
+    (t03) and once read "a vegetarian burrito" as the Bean Burrito (f01).
+    Version 3 says a misspelling is still the item, a diet word never picks
+    the item, and adds one example that shows both."""
+    assert prompt.PROMPT_VERSION >= 3
+    assert "A misspelled name is still that item" in prompt.INSTRUCTIONS
+    assert "Never for a misspelling of an item that is on the menu" in prompt.INSTRUCTIONS
+    assert "never picks an item for the customer" in prompt.INSTRUCTIONS
+    example = next(reply for request, _, reply in prompt.EXAMPLES if request == "a dubble burgr and a low carb side")
+    items = example["target"]["items"]
+    assert items[0]["item"] == "double_burger"
+    assert items[1]["category"] == "side"  # Fries is the only side, and still not picked
+    assert example["target"]["unsupported"] == ["low carb"]
+    # Both new rules and the example are in what the LLM is sent.
+    built = prompt.build_prompt("a frosty", CHAINS, session_chain="wendys")
+    assert "low carb" in built.system and "Never for a misspelling" in built.system
+

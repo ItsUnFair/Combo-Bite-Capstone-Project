@@ -28,7 +28,7 @@ from dataclasses import dataclass
 
 from combobite.engine import ChainMenu
 
-PROMPT_VERSION = 2  # bump when the instructions change, so parser test results (task 9.2) can say which prompt they used
+PROMPT_VERSION = 3  # bump when the instructions change, so parser test results (task 9.2) can say which prompt they used
 MAX_REQUEST_CHARS = 500  # a food order fits easily; longer text is refused before it reaches the LLM
 REPLY_MAX_TOKENS = 512  # a target in JSON is about 100 tokens
 
@@ -108,7 +108,9 @@ short names, brand names and typos ("coke" is the menu's Coca-Cola, "chesseburge
 "a chicken sandwich" when the chain has several). Only use categories from that chain's list.
 - A plain word that is the whole name of an item on that chain's menu means that item, not its category: \
 "fries" at a chain with an item named Fries is {"item": "fries"}, never {"category": "side"}. Use a category only \
-when no item on that menu has that name.
+when no item on that menu has that name. A misspelled name is still that item (see the first rule).
+- A diet or health word ("vegetarian", "healthy", "low carb") never picks an item for the customer: keep the food \
+at the level they named it (a kind of food stays its category) and put the word in unsupported.
 - A soda or flavor the menu doesn't list by name (fountain drinks come in many flavors) is {"category": "drink"}.
 - A meal or combo ("a Whopper meal", "the 10 piece combo") means the item plus {"category": "side"} plus \
 {"category": "drink"}. A size on the meal ("large meal") goes on the side and the drink. ComboBite checks every \
@@ -126,7 +128,7 @@ put the deal's name in unsupported.
 # When to reply with an error
 
 - item_not_on_menu: the customer names a specific item that isn't on the chosen chain's menu ("a Big Mac at \
-Wendy's"). fallback_category is the kind of food it is, if that chain has that category, else null. If several \
+Wendy's"). Never for a misspelling of an item that is on the menu. fallback_category is the kind of food it is, if that chain has that category, else null. If several \
 items aren't on the menu, report the first.
 - contradiction: limits that can't all be true, such as min_calories above max_calories, or asking for an item \
 and asking for none of it.
@@ -178,6 +180,12 @@ EXAMPLES = [
                  "items": [{"item": "tenders", "quantity": 1, "size": None, "add_ons": []},
                            {"item": "fries", "quantity": 1, "size": None, "add_ons": []}],
                  "unsupported": []}}),
+    ("a dubble burgr and a low carb side", "example_grill",
+     {"target": {"format_version": 1, "chain": "example_grill", "goal": "cheapest", "max_price_cents": None,
+                 "min_calories": None, "max_calories": None,
+                 "items": [{"item": "double_burger", "quantity": 1, "size": None, "add_ons": []},
+                           {"category": "side", "quantity": 1, "size": None, "add_ons": []}],
+                 "unsupported": ["low carb"]}}),
     ("a burger for each of us (3), at least 1500 cal total", "example_grill",
      {"target": {"format_version": 1, "chain": "example_grill", "goal": "cheapest", "max_price_cents": None,
                  "min_calories": 1500, "max_calories": None,

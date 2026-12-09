@@ -218,8 +218,15 @@ def compare(want: dict, got: dict) -> list:
     if "error" in want and "error" in got:
         return _compare_errors(want, got)
     wanted = "a target" if "target" in want else f"error {want['error']}"
-    found = "a target" if "target" in got else f"error {got['error']}"
+    found = "a target" if "target" in got else f"error {got['error']}" + _error_detail(got)
     return [f"wanted {wanted}, got {found}"]
+
+
+def _error_detail(got: dict) -> str:
+    """The customer's words an error is about, so a saved result shows what
+    the LLM couldn't place ("bacanator"), not just the kind of error."""
+    text = got.get("item_text") or got.get("chain_text")
+    return f' ("{text}")' if text else ""
 
 
 def answers(sample: dict) -> list:

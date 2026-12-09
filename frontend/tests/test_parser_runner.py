@@ -266,6 +266,12 @@ def tgt(**fields):
      {"error": "multiple_chains", "chains": ["mcdonalds", "wendys"]}, []),
     ({"error": "contradiction"}, {"error": "contradiction", "explain": "anything"}, []),
     ({"error": "not_food"}, tgt(chain="wendys"), ["wanted error not_food, got a target"]),
+    (tgt(chain="wendys"), {"error": "item_not_on_menu", "chain": "wendys", "item_text": "bacanator",
+                           "fallback_category": "burger"},
+     ['wanted a target, got error item_not_on_menu ("bacanator")']),
+    (tgt(chain="wendys"), {"error": "unknown_chain", "chain_text": "Arby's"},
+     ['wanted a target, got error unknown_chain ("Arby\'s")']),
+    (tgt(chain="wendys"), {"error": "not_food"}, ["wanted a target, got error not_food"]),
 ])
 def test_compare(want, got, differences):
     assert parser_tests.compare(want, got) == differences

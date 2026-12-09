@@ -10,7 +10,7 @@ turn a request in plain English into a target
 | Part | Where | What |
 |---|---|---|
 | Rules | system | How every target field is read: chain, goal, budget in cents, calories, items, sizes, quantities, add-ons, unsupported wishes, meals, corrections, and when to reply with an error instead. |
-| Examples | system | Eight requests and their replies for a made-up chain, "Example Grill". They show the rules without repeating any parser test sample, so the parser tests (task 9.2) still measure the prompt honestly. |
+| Examples | system | Nine requests and their replies for a made-up chain, "Example Grill". They show the rules without repeating any parser test sample, so the parser tests (task 9.2) still measure the prompt honestly. |
 | Chains ComboBite covers | system | Every loaded chain's name, id and nicknames, so the LLM can tell a chain we cover ("BK") from one we don't ("Chick-fil-A"). |
 | Menus | system | For the chains the request needs: categories, and each item's id, name, category and sizes, plus add-ons. |
 | The request | message | The session chain (if one was picked) and the customer's words between `<<<` and `>>>`. |
@@ -99,11 +99,18 @@ its shape (`--parse` adds the full checks and the retry):
 
 ## Versions
 
-The prompt is at version 2. Version 2 added one rule: a plain word that is the
-whole name of an item on the chain's menu means that item, not its category
-("fries" at Wendy's is the Fries item, never "any side"). It came from the
-parser tests (task 9.3); the record of every change and its pass rate is in
+The prompt is at version 3. Both changes came from the parser tests (task
+9.3); the record of every change and its pass rate is in
 [prompt-changes.md](prompt-changes.md).
+
+- Version 2: a plain word that is the whole name of an item on the chain's
+  menu means that item, not its category ("fries" at Wendy's is the Fries
+  item, never "any side").
+- Version 3: a misspelled name is still that item, and item_not_on_menu is
+  never for a misspelling; a diet or health word ("vegetarian", "low carb")
+  never picks an item, so "a vegetarian burrito" stays any burrito with
+  "vegetarian" set aside. One example shows both ("a dubble burgr and a low
+  carb side").
 
 ## Changing the prompt
 
