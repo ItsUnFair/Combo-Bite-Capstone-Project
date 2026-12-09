@@ -78,7 +78,7 @@ def test_yes_searches_the_category(request_text, reply, chain_id, category):
     if category is None:
         # Taco Bell has no burgers: nothing to offer, and nothing searched.
         assert "It has nothing like it either (its menu has: taco, burrito, specialty, side, drink, dessert)." in told
-        assert "Search for" not in told and solver.targets == [] and "Some examples:" in told
+        assert "Search for" not in told and solver.targets == [] and "How to ask" in told
         return
     assert f"Search for any {category} at {chain.name} instead? (yes/no) " in io.asked
     again = client.calls[1]["messages"][0]["content"]
@@ -95,7 +95,7 @@ def test_no_searches_nothing(request_text, reply, chain_id, category, answer):
     told = io.transcript
     assert "OK. Ask for something else whenever you're ready." in told
     assert len(client.calls) == 1 and solver.targets == []
-    assert "Some examples:" in told  # back at the prompt
+    assert "How to ask" in told  # back at the prompt
 
 
 def test_an_unclear_answer_is_asked_again():

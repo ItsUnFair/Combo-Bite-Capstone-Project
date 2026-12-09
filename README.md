@@ -138,6 +138,19 @@ shows the list any time. If a chain's prices were last checked over 90 days
 ago, ComboBite warns you once when you pick it. See
 [docs/ordering-prompt.md](docs/ordering-prompt.md).
 
+### Example requests
+
+These are the same examples `help` shows (a test checks they match):
+
+```
+two cheeseburgers and a large fries at mcdonalds
+a Whopper meal from BK
+what can I get for $8 at Taco Bell
+under $10, at least 600 calories at McDonald's
+a baconator and a medium frosty at wendys
+a spicy chicken sandwich and fries under 900 calories at Wendy's
+```
+
 ## Check the menu data
 
 After building the engine, check every chain file:

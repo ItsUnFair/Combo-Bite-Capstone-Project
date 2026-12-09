@@ -38,7 +38,8 @@ When the customer picks or names a chain whose prices are over 90 days old,
 ComboBite warns once per session that they may be out of date, and carries
 on (task 7.2).
 
-Still to come: the full help text (10.2).
+`help` shows what to type, six example requests and the commands (task
+10.2).
 """
 
 from __future__ import annotations
@@ -54,6 +55,7 @@ from combobite.prompt import RequestTooLong
 from combobite.questions import CANCEL_WORDS, BadAnswer, Cancelled, ConsoleIO, read_chain, understand
 from combobite.display import calorie_note, no_order_lines, order_lines
 from combobite.explain import nearest_lines, price_notice_date, why_lines
+from combobite.helptext import REQUESTS, help_lines, not_an_order_lines
 from combobite.summary import looking_for, money
 
 QUIT_WORDS = {"quit", "exit", "q", "bye", "goodbye"}
@@ -63,13 +65,7 @@ SWAPS = 3  # at most this many "not sold here" swaps for one request
 HELP_WORDS = {"help", "?", "h", "examples"}
 CHAIN_WORDS = {"chains", "chain", "switch", "switch chain", "change chain"}
 
-EXAMPLES = [
-    "under $10, at least 600 calories at McDonald's",
-    "two cheeseburgers and a large fries at mcdonalds",
-    "what can I get for $8 at Taco Bell",
-    "a Whopper meal from BK",
-    "a baconator and a medium frosty at wendys",
-]
+EXAMPLES = REQUESTS  # the help's example requests (task 10.2)
 
 
 def _names(names: list[str]) -> str:
@@ -108,7 +104,7 @@ class Session:
         """The greeting. The chains were just listed by the startup line (task 7.1)."""
         self.io.tell("Hi! I find the cheapest way to order fast food.")
         self.io.tell("Tell me what you're hungry for, the way you'd say it to a friend. For example:")
-        self.io.tell(f'  "{EXAMPLES[1]}"')
+        self.io.tell(f'  "{EXAMPLES[0]}"')
         self.io.tell('Type "help" for more examples, or "quit" to leave.')
 
     def handle(self, line: str) -> bool:
@@ -131,19 +127,13 @@ class Session:
     # ---------------------------------------------------------- answering --
 
     def show_help(self) -> None:
-        self.io.tell("Type what you want the way you'd say it to a friend: the chain, the food,")
-        self.io.tell("a budget or a calorie limit, in any order. ComboBite finds the cheapest way")
-        self.io.tell("to order it, counting every combo and deal. Some examples:")
-        for example in EXAMPLES:
-            self.io.tell(f"  {example}")
-        self.io.tell(f"Chains: {_names([c.name for c in self.report.chains])}.")
-        self.io.tell('Type "chains" to see them as a list or switch to another one.')
-        self.io.tell('To leave, type "quit" (or press Ctrl+Z then Enter; Ctrl+D on Mac and Linux).')
+        """The `help` text (task 10.2)."""
+        for line in help_lines([c.name for c in self.report.chains]):
+            self.io.tell(line)
 
     def no_order_found(self) -> None:
-        self.io.tell("I couldn't find an order in that. Try something like:")
-        for example in EXAMPLES[:3]:
-            self.io.tell(f"  {example}")
+        for line in not_an_order_lines():
+            self.io.tell(line)
 
     def order(self, request: str, picked_from_two: bool = False, swaps_left: int = SWAPS) -> None:
         try:

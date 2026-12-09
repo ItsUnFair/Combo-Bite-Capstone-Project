@@ -30,7 +30,7 @@ Ordered one at a time it would cost $16.47, so this saves $5.98.
 
 | You type | ComboBite |
 |---|---|
-| `help` (or `?`) | Shows how to ask, five example requests, the chains, and how to leave. |
+| `help` (or `?`) | Shows how to ask, six example requests, the commands, the chains, and how to leave (task 10.2, below). |
 | `chains` | Lists the chains by number, marks the one in use, and lets you switch (Enter keeps it). |
 | `quit`, `exit`, `q`, `bye` | Says "Bye!" and leaves. |
 | Ctrl+Z then Enter (Windows), Ctrl+D (Mac, Linux), Ctrl+C | The same as `quit`. The workbook's risk for this task: `input()` raises an error at end of input, so it's caught and treated as quitting. |
@@ -107,6 +107,50 @@ time, and lists the chains it covers.
 Chain names can be written many ways ("Mickey D's", "McD", "BK"). Each
 chain's data file has a list of nicknames: the LLM maps names onto them, and
 the numbered list accepts them too.
+
+## The help text (task 10.2)
+
+```
+How to ask
+  Type what you want the way you'd say it to a friend: the chain, the food,
+  a budget or a calorie limit, in any order. ComboBite finds the cheapest way
+  to order it, counting every combo and deal, and shows how it read your
+  request ("Looking for: ...") so you can check it.
+
+Examples
+  two cheeseburgers and a large fries at mcdonalds
+  a Whopper meal from BK
+  what can I get for $8 at Taco Bell
+  under $10, at least 600 calories at McDonald's
+  a baconator and a medium frosty at wendys
+  a spicy chicken sandwich and fries under 900 calories at Wendy's
+
+Commands
+  help     show this again
+  chains   list the chains by number, or switch to another one
+  quit     leave (or press Ctrl+Z then Enter; Ctrl+D on Mac and Linux)
+
+Chains: Burger King, McDonald's, Taco Bell and Wendy's.
+Once you name one, it's used for your next requests until you name another.
+ComboBite can't filter by ingredients or diets, and prices don't include tax.
+```
+
+The examples live in `frontend/combobite/helptext.py`, each with the target
+it should become, and the README lists the same six. Each shows something
+different: items with a quantity and size, a meal with a chain nickname, a
+budget only, a budget with a calorie goal, sizes, and a calorie limit.
+
+The workbook's risk for this task: an example that no longer works would
+confuse people. So `frontend/tests/test_help.py` tries every one: each must
+pass the reply checks and get an order (not "nothing on this menu") through
+the whole ordering prompt with the real engine, and the README must list the
+same examples. With a Groq key, the live test also checks the LLM reads each
+example as expected:
+
+```
+$env:COMBOBITE_LIVE_LLM = "1"
+.\.venv\Scripts\pytest.exe frontend/tests/test_help.py
+```
 
 ## Old prices (task 7.2)
 

@@ -69,7 +69,7 @@ def test_every_command_and_a_blank_line():
     told = io.transcript
     assert code == 0
     assert told.startswith("Hi! I find the cheapest way to order fast food.")
-    assert "Some examples:" in told and all(e in told for e in EXAMPLES)  # help
+    assert "How to ask" in told and all(e in told for e in EXAMPLES)  # help
     assert told.count("I couldn't find an order in that.") == 2  # blank and spaces
     assert "Looking for: McDonald's, 2 x Big Mac, large World Famous Fries, $12.00 max" in told  # a request
     assert "Order this:" in told and "Total: $10.49, 1,640 calories" in told
@@ -94,8 +94,8 @@ def test_end_of_input_is_quit():
 def test_help(word):
     _, io, _, _ = session([word])
     told = io.transcript
-    assert "Some examples:" in told and "Chains: Burger King, McDonald's, Taco Bell and Wendy's." in told
-    assert 'To leave, type "quit"' in told
+    assert "How to ask" in told and "Chains: Burger King, McDonald's, Taco Bell and Wendy's." in told
+    assert "  quit     leave (or press Ctrl+Z then Enter; Ctrl+D on Mac and Linux)" in told
 
 
 def test_the_greeting_and_help_fit_in_80_columns():
@@ -175,7 +175,7 @@ def test_cancelling_the_questions_goes_back_to_the_prompt():
     io = ScriptedIO(["a burger", "cancel", "help", "quit"])
     Session(REPORT, io, solver=Solver(), make_client=offline).run()
     told = io.transcript
-    assert "OK, never mind." in told and "Some examples:" in told and told.endswith("Bye!")
+    assert "OK, never mind." in told and "How to ask" in told and told.endswith("Bye!")
 
 
 def test_a_too_long_request():
@@ -261,7 +261,7 @@ def test_main_with_no_keyboard_says_bye(monkeypatch, capsys):
     answers = iter(["help", "quit"])
     monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
     assert main([]) == 0
-    assert "Some examples:" in capsys.readouterr().out
+    assert "How to ask" in capsys.readouterr().out
 
 
 def test_ctrl_z_at_the_prompt(monkeypatch, capsys):

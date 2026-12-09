@@ -84,7 +84,7 @@ def test_a_bad_number_is_asked_again():
 def test_enter_at_the_list_cancels():
     s, io, _, solver = session(["a burger", "", "help"], [target_reply(None, [cat("burger")])])
     assert "OK, never mind." in io.transcript and solver.targets == [] and s.chain is None
-    assert "Some examples:" in io.transcript  # back at the prompt right away
+    assert "How to ask" in io.transcript  # back at the prompt right away
 
 
 def test_a_chain_without_that_kind_of_food_is_refused():
@@ -141,7 +141,7 @@ def test_two_chains_only_the_ones_named_can_be_picked():
 def test_two_chains_cancelled():
     _, io, client, solver = session(["burger at mcdonalds or wendys", "", "help"], [TWO])
     assert "OK, never mind." in io.transcript and len(client.calls) == 1 and solver.targets == []
-    assert "Some examples:" in io.transcript
+    assert "How to ask" in io.transcript
 
 
 def test_two_chains_again_after_picking_gives_up():
@@ -189,7 +189,7 @@ def test_chains_lists_them_and_switches():
 
 def test_chains_with_enter_keeps_the_chain():
     s, io, _, _ = session(["chains", "", "help"], chain="mcdonalds")
-    assert s.chain == "mcdonalds" and "OK," not in io.transcript and "Some examples:" in io.transcript
+    assert s.chain == "mcdonalds" and "OK," not in io.transcript and "How to ask" in io.transcript
 
 
 def test_chains_before_any_is_picked():
@@ -199,4 +199,4 @@ def test_chains_before_any_is_picked():
 
 def test_help_mentions_the_chains_word():
     _, io, _, _ = session(["help"])
-    assert 'Type "chains" to see them as a list or switch to another one.' in io.told
+    assert "  chains   list the chains by number, or switch to another one" in io.told
