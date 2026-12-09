@@ -60,6 +60,7 @@ def allowed(result, target):
         counts += [e["quantity"] for e in nxt["order"]]
     counts += [e["quantity"] for e in result["order"]]
     counts += [n for n in (target.min_calories, target.max_calories) if n is not None]
+    cents.append(target.max_price_cents)  # the customer's own budget ("no deal gets more food for $5.00")
     return {money(c) for c in cents if c is not None}, set(counts)
 
 
@@ -103,6 +104,7 @@ def test_the_six_explanations_word_for_word():
     assert said["mcd_six_dollars_most_calories"][1] == (
         "The next-best order gets 170 fewer calories (990 for $5.00): the $5 Meal Deal.")
     assert said["wendys_daves_single_and_fries"] == [
+        "No combo or deal helps here; ordering these separately is cheapest.",
         "The next-best order costs $0.01 more ($9.29): the Dave's Single Combo."]
 
 
@@ -240,8 +242,11 @@ def test_describe():
         "Big Mac and small World Famous Fries, ordered separately"
 
 
-def test_nothing_to_say_means_no_section():
-    assert explain.why_lines(result([single("big_mac")]), target(), MCD) == []
+def test_nothing_to_say_means_no_section_only_the_price_notice():
+    assert explain.why_sentences(result([single("big_mac")]), target(), MCD) == []
+    assert explain.why_lines(result([single("big_mac")]), target(), MCD) == [
+        "McDonald's prices were last checked on October 25, 2026. Prices vary by location",
+        "and don't include tax, so the total at the register may differ."]
 
 
 def test_the_section_is_bulleted_and_wrapped():

@@ -8,8 +8,9 @@ then explains why.
 > Status: the menu data, data checks, price refresh, optimizer and request
 > reading are working, and plain `combobite` opens the ordering prompt and
 > shows the cheapest order the way it's placed, or what can't be met and the
-> nearest orders, with a "Why this order" explanation. Next are the
-> explanation's special cases and the price notice (5.2).
+> nearest orders, with a "Why this order" explanation and the date prices
+> were checked. Next are the help text, guides and a usability check
+> (10.x, 11.x) and end-to-end testing (4.3).
 
 ## How it's built
 

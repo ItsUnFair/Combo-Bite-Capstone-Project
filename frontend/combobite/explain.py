@@ -16,13 +16,23 @@ calories it gets). Nothing here is written by the LLM, so the explanation
 always matches the math, and savings are only claimed when they're above
 $0.00.
 
-Task 5.2 adds the special cases (no deal helps, equal-price orders, nearest
-alternatives) and the price-date notice. See docs/why-this-order.md.
+The special cases (task 5.2): when no deal helps it says so plainly instead
+of inventing savings; an order with the same price is named, with the real
+reason the other was shown; with only one valid order there's no next-best
+line; when nothing meets the whole target, it says which limit each nearest
+order relaxes and by how much. Every explanation ends with the date the
+prices were checked and a reminder that they vary by location and don't
+include tax.
+
+The sentences print in this order: savings (or "no deal helps"), extras,
+the upsize, an equal-price order, the next-best order; then the price
+notice. See docs/why-this-order.md.
 """
 
 from __future__ import annotations
 
 import textwrap
+from datetime import date
 
 from combobite.display import WIDTH, Names, _contents, _food
 from combobite.summary import money
@@ -43,6 +53,11 @@ def _deal_name(entry: dict, names: Names) -> str:
 
 def _deals(order: list) -> list:
     return [e for e in order if "contents" in e]
+
+
+def _things(order: list) -> int:
+    """Things to order, the way the engine counts them (a combo is one)."""
+    return sum(e["quantity"] for e in order)
 
 
 def describe(order: list, names: Names) -> str:
@@ -77,6 +92,17 @@ def savings_sentence(result: dict, names: Names) -> str | None:
         which = "these deals save"
     return (f"Ordered one at a time, these items would cost {money(result['separately_cents'])}, "
             f"so {which} you {money(saved)}.")
+
+
+def no_deal_sentence(result: dict, target) -> str | None:
+    """Task 5.2: ordering separately is already cheapest, said plainly
+    instead of inventing savings. Only when more than one thing is ordered."""
+    if not result.get("all_single_items") or _things(result["order"]) < 2:
+        return None
+    if target.goal == "most_calories" and target.max_price_cents is not None:
+        return (f"No combo or deal gets more food for {money(target.max_price_cents)} than these items on "
+                "their own.")
+    return "No combo or deal helps here; ordering these separately is cheapest."
 
 
 def _extra_text(extra: dict, names: Names, wanted: set) -> str:
@@ -146,6 +172,63 @@ def upsize_sentence(result: dict, target, names: Names) -> str | None:
     return f"Upsizing the {name} to {deal['upsize']} was cheaper than getting those sizes any other way."
 
 
+def _outline(order: list) -> list:
+    """An order without what was picked inside its deals."""
+    return sorted((e.get("combo") or e.get("bundle") or e["item"], e.get("upsize") or e.get("size"), e["quantity"],
+                   tuple(e.get("add_ons") or [])) for e in order)
+
+
+def equal_price_sentence(result: dict, names: Names) -> str | None:
+    """Task 5.2: another order costs exactly the same. Names it and gives the
+    engine's real reason for showing this one: fewer things to order, or
+    (when that's equal too) none, so either works."""
+    others = [o for o in result.get("equal_price_alternatives") or [] if o]
+    nxt = result.get("next_best")
+    if not others and nxt and nxt.get("costs_more_cents") == 0:
+        others = [nxt["order"]]
+    if not others:
+        return None
+    other = others[0]
+    more = f" ({len(others) - 1} other {'order costs' if len(others) == 2 else 'orders cost'} the same too)" \
+        if len(others) > 1 else ""
+    if _outline(other) == _outline(result["order"]):
+        # The same things to order: only a pick inside a deal differs.
+        mine = {(e.get("combo") or e.get("bundle"), e.get("upsize")): e for e in result["order"] if "contents" in e}
+        for entry in other:
+            if "contents" not in entry:
+                continue
+            same = mine.get((entry.get("combo") or entry.get("bundle"), entry.get("upsize")))
+            if same and _contents(same["contents"], names) != _contents(entry["contents"], names):
+                return (f"The {_deal_name(entry, names)} could hold {_held(entry['contents'], names)} instead, "
+                        f"for the same price; pick whichever you like{more}.")
+        return None
+    what = describe(other, names)
+    mine, theirs = _things(result["order"]), _things(other)
+    if mine < theirs:
+        why = f"This one is shown because it's fewer things to order ({mine} instead of {theirs})."
+    else:
+        why = "Both are the same number of things to order, so either works."
+    return f"Another order costs the same ({money(result['total_cents'])}){more}: {what}. {why}"
+
+
+def _held(parts: list, names: Names) -> str:
+    """What's in a deal as a phrase: "a Big Mac and a Quarter Pounder with
+    Cheese", "2 x Big Mac"."""
+    counted: dict = {}
+    for part in parts:
+        text = _food(part["item"], part.get("size"), part.get("add_ons"), names)
+        counted[text] = counted.get(text, 0) + 1
+    things = []
+    for text, n in counted.items():
+        if n > 1:
+            things.append(f"{n} x {text}")
+        elif text.split()[-1].endswith("s"):
+            things.append(text)
+        else:
+            things.append(("an " if text[0].lower() in "aeiou" else "a ") + text)
+    return _and(things)
+
+
 def next_best_sentence(result: dict, target, names: Names) -> str | None:
     """The next-best order and how much more it costs (or, for "most food for
     the money", how many fewer calories it gets)."""
@@ -169,23 +252,93 @@ def next_best_sentence(result: dict, target, names: Names) -> str | None:
 
 
 def why_sentences(result: dict, target, chain) -> list:
-    """The sentences, in the order they print: savings, then extras, then the
-    upsize, then the next-best order."""
+    """The sentences, in the order they print: savings (or "no deal helps"),
+    extras, the upsize, an equal-price order, then the next-best order."""
     names = Names(chain)
-    sentences = [savings_sentence(result, names)]
+    sentences = [savings_sentence(result, names) or no_deal_sentence(result, target)]
     sentences += extras_sentences(result, target, names)
-    sentences += [upsize_sentence(result, target, names), next_best_sentence(result, target, names)]
+    sentences += [upsize_sentence(result, target, names), equal_price_sentence(result, names),
+                  next_best_sentence(result, target, names)]
     return [s for s in sentences if s]
 
 
-def why_lines(result: dict, target, chain, width: int = WIDTH) -> list:
-    """The "Why this order" section for an engine result whose "result" is
-    "order": a heading and one bullet per sentence, under 80 characters."""
-    sentences = why_sentences(result, target, chain)
+MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+          "November", "December"]
+
+
+def price_notice(chain) -> str | None:
+    """The last line of every explanation: when and where the prices were
+    checked, and that the register total may differ."""
+    checked = getattr(chain, "prices_checked", None) or {}
+    when = checked.get("date")
+    try:
+        day = date.fromisoformat(when)
+        when = f"{MONTHS[day.month - 1]} {day.day}, {day.year}"
+    except (TypeError, ValueError):
+        pass
+    first = f"{chain.name} prices were last checked on {when}. " if when else ""
+    return (first + "Prices vary by location and don't include tax, so the total at the register may "
+            "differ.") if chain is not None else None
+
+
+def _notice_lines(chain, width: int) -> list:
+    notice = price_notice(chain)
+    return textwrap.wrap(notice, width=width, break_on_hyphens=False) if notice else []
+
+
+ORDINALS = ["first", "second", "third", "fourth"]
+
+
+def nearest_sentences(result: dict, target) -> list:
+    """Task 5.2: for each nearest order (nothing met the whole target), which
+    limit it relaxes and by how much, against the limit the customer set."""
+    sentences = []
+    for n, alt in enumerate(result.get("nearest") or []):
+        which = f"The {ORDINALS[n]} order" if len(result["nearest"]) > 1 else "That order"
+        dropped = alt["dropped"]
+        if dropped == "budget" and "over_budget_cents" in alt and target.max_price_cents is not None:
+            sentences.append(f"{which} meets everything else but goes {money(alt['over_budget_cents'])} over your "
+                             f"{money(target.max_price_cents)} budget.")
+        elif dropped == "min_calories" and "calories_short" in alt and target.min_calories is not None:
+            if target.max_price_cents is not None:
+                sentences.append(f"{which} is the most food {money(target.max_price_cents)} buys, "
+                                 f"{alt['calories_short']:,} calories short of the {target.min_calories:,} you "
+                                 "asked for.")
+            else:
+                sentences.append(f"{which} is {alt['calories_short']:,} calories short of the "
+                                 f"{target.min_calories:,} you asked for.")
+        elif dropped == "max_calories" and "calories_over" in alt and target.max_calories is not None:
+            sentences.append(f"{which} goes {alt['calories_over']:,} calories over your "
+                             f"{target.max_calories:,}-calorie limit.")
+        elif dropped in ("max_calories", "calorie_limits"):
+            limits = "calorie limits" if dropped == "calorie_limits" else "calorie limit"
+            sentences.append(f"{which} drops the {limits}, so its calories can't be checked: the menu has no "
+                             "calorie data for some of it.")
+        elif dropped == "min_calories":
+            sentences.append(f"{which} drops the calorie minimum.")
+        elif dropped == "budget":
+            sentences.append(f"{which} drops the budget.")
+    return sentences
+
+
+def _bullets(heading: str, sentences: list, width: int) -> list:
     if not sentences:
         return []
-    lines = [HEADING]
+    lines = [heading]
     for sentence in sentences:
         lines += textwrap.wrap(sentence, width=width, initial_indent="  - ", subsequent_indent="    ",
                                break_on_hyphens=False)
     return lines
+
+
+def why_lines(result: dict, target, chain, width: int = WIDTH) -> list:
+    """The explanation under an order (result "order"): "Why this order" with
+    one bullet per sentence, then the price notice. Under 80 characters."""
+    return _bullets(HEADING, why_sentences(result, target, chain), width) + _notice_lines(chain, width)
+
+
+def nearest_lines(result: dict, target, chain, width: int = WIDTH) -> list:
+    """The explanation under the nearest orders (result "no_valid_order"):
+    which limit each relaxes and by how much, then the price notice."""
+    heading = "Why these orders:" if len(result.get("nearest") or []) > 1 else "Why this order:"
+    return _bullets(heading, nearest_sentences(result, target), width) + _notice_lines(chain, width)

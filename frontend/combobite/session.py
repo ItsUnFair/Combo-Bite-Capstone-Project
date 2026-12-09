@@ -31,8 +31,10 @@ shows the nearest orders with one limit dropped (task 4.2).
 Under the order, "Why this order" explains it with the optimizer's own
 numbers (task 5.1).
 
-Still to come in later tasks: the explanation's special cases and price
-notice (5.2) and the full help text (10.2).
+It covers the special cases too, and ends with the date the prices were
+checked (task 5.2).
+
+Still to come: the full help text (10.2).
 """
 
 from __future__ import annotations
@@ -46,7 +48,7 @@ from combobite import engine, ignored, llm, reply
 from combobite.prompt import RequestTooLong
 from combobite.questions import CANCEL_WORDS, BadAnswer, Cancelled, ConsoleIO, read_chain, understand
 from combobite.display import calorie_note, no_order_lines, order_lines
-from combobite.explain import why_lines
+from combobite.explain import nearest_lines, why_lines
 from combobite.summary import looking_for, money
 
 QUIT_WORDS = {"quit", "exit", "q", "bye", "goodbye"}
@@ -323,7 +325,7 @@ class Session:
             self.io.tell("That's more than 10 items. ComboBite plans orders of up to 10 at a time.")
             return
         if kind == "no_valid_order":
-            for line in no_order_lines(result, target, chain):
+            for line in no_order_lines(result, target, chain) + nearest_lines(result, target, chain):
                 self.io.tell(line)
             return
         for line in order_lines(result, chain) + calorie_note(result, chain) + why_lines(result, target, chain):

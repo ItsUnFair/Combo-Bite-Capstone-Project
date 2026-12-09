@@ -204,8 +204,9 @@ def test_a_bundle_and_a_single_item():
     assert lines[:5] == ["Order this:", "  1 x 2 for $6 Mix & Match", "          2 x Big Mac",
                          "  1 x large World Famous Fries", "Total: $10.49, 1,640 calories"]
     assert lines[5] == "Why this order:"
-    assert " ".join(l.strip() for l in lines[6:]) == (
+    assert " ".join(l.strip() for l in lines[6:8]) == (
         "- Ordered one at a time, these items would cost $16.47, so the 2 for $6 Mix & Match saves you $5.98.")
+    assert lines[8].startswith("McDonald's prices were last checked on")
 
 
 def test_a_combo_with_an_upsize():
@@ -219,7 +220,9 @@ def test_a_combo_with_an_upsize():
 def test_separate_items_have_no_savings_line():
     result = dict(ORDER, all_single_items=True, savings_cents=0,
                   order=[{"item": "cheeseburger", "quantity": 2, "size": "regular"}])
-    assert show(result) == ["Order this:", "  2 x Cheeseburger", "Total: $10.49, 1,640 calories"]
+    lines = show(result)
+    assert lines[:3] == ["Order this:", "  2 x Cheeseburger", "Total: $10.49, 1,640 calories"]
+    assert "saves you" not in " ".join(lines)
 
 
 def test_missing_calorie_data_is_said():
@@ -234,6 +237,7 @@ def test_no_valid_order_says_what_cant_be_met():
     assert lines[0] == "Nothing on this menu gets you Cheeseburger." or lines[0].startswith("Nothing on this menu")
     assert "The budget is what can't be met. The closest order without it:" in lines
     assert "  $1.00 over the budget: $11.00 for 2,150 calories" in lines and "    2 x Big Mac" in lines
+    assert "Why this order:" in lines and lines[-1].endswith("the total at the register may differ.")
 
 
 def test_too_many_items():
