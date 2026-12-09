@@ -67,9 +67,10 @@ Commands work in any capitals and with a trailing period ("Quit.").
    target in a temporary file that's removed afterwards). The order is shown
    the way it's placed, one line per thing to say at the counter, then the
    total ([order-display.md](order-display.md)), and the savings over ordering
-   one at a time. When nothing meets every limit, the nearest orders with one
-   limit dropped are listed. Task 4.2 replaces that with the full
-   no-valid-order and missing-calorie messages, and 5.1 adds "Why this order".
+   one at a time. When nothing meets every limit, it says which part can't
+   be met and shows the nearest orders with one limit dropped, and it says
+   when items were left out for having no calorie data (task 4.2). Task 5.1
+   adds "Why this order".
 
 ## Picking the chain (task 1.3)
 

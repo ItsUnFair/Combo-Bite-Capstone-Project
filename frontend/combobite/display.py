@@ -18,15 +18,29 @@ are shown only when an item has more than one, and every line stays under 80
 characters, wrapping long names under themselves (the default Windows
 terminal is 80 wide).
 
-Every number is the engine's: the order, the total and the calories come
-from its result, never from the LLM. See docs/order-display.md.
+When nothing meets the whole target (task 4.2), it says which part can't be
+met and shows the nearest orders, each with one limit dropped:
+
+    Nothing on this menu reaches 1,500 calories for $5.00 or less.
+    Each of these drops one limit:
+      $3.59 over the budget: $8.59 for 1,540 calories
+        1 x 2 for $6 Mix & Match
+                2 x Big Mac
+        1 x large Coca-Cola
+
+It also says when items were left out for having no calorie data, or that a
+calorie total is incomplete and why.
+
+Every number is the engine's: the order, the total, the calories and how far
+each alternative misses come from its result, never from the LLM. See
+docs/order-display.md.
 """
 
 from __future__ import annotations
 
 import textwrap
 
-from combobite.summary import money
+from combobite.summary import item_text, money
 
 WIDTH = 80
 HEADING = "Order this:"
@@ -108,3 +122,136 @@ def order_lines(result: dict, chain, width: int = WIDTH) -> list:
         lines += entry_lines(entry, names, width, quantity_width)
     lines.append(total_line(result))
     return lines
+
+
+# ------------------------------------------- no valid order (task 4.2) ----
+
+
+def _calories_text(calories: int, complete: bool) -> str:
+    if not complete:
+        return "calories unknown" if calories == 0 else f"at least {calories:,} calories"
+    return f"{calories:,} calories"
+
+
+def _and(things: list) -> str:
+    if len(things) <= 1:
+        return "".join(things)
+    return ", ".join(things[:-1]) + " and " + things[-1]
+
+
+def cant_meet(target, chain) -> str:
+    """Which part of the target can't be met, in one sentence: "Nothing on
+    this menu reaches 1,500 calories for $5.00 or less." """
+    names = Names(chain)
+    wanted = _and([item_text(e, names.items, names.add_ons) for e in target.items])
+    low, high, budget = target.min_calories, target.max_calories, target.max_price_cents
+    if low is not None and high is not None:
+        calories = f"between {low:,} and {high:,} calories"
+    elif low is not None:
+        calories = f"at least {low:,} calories"
+    elif high is not None:
+        calories = f"{high:,} calories or fewer"
+    else:
+        calories = ""
+    price = f" for {money(budget)} or less" if budget is not None else ""
+    if wanted:
+        what = f"gets you {wanted}" + (f" with {calories}" if calories else "") + price
+    elif low is not None and high is None:
+        what = f"reaches {low:,} calories{price}"
+    elif calories:
+        what = f"comes to {calories}{price}"
+    else:
+        what = f"fits {money(budget)}" if budget is not None else "fits all of that"
+    return f"Nothing on this menu {what}."
+
+
+def _alternative_heading(alt: dict) -> str:
+    """How an alternative misses the limit it dropped, then its price and calories."""
+    total = money(alt["total_cents"])
+    calories = _calories_text(alt["calories"], alt.get("calories_complete", True))
+    priced = f"{total}, calories unknown" if calories == "calories unknown" else f"{total} for {calories}"
+    dropped = alt["dropped"]
+    if dropped == "budget" and "over_budget_cents" in alt:
+        how = f"{money(alt['over_budget_cents'])} over the budget"
+    elif dropped == "min_calories" and "calories_short" in alt:
+        how = f"{alt['calories_short']:,} calories short"
+    elif dropped == "max_calories" and "calories_over" in alt:
+        how = f"{alt['calories_over']:,} calories over the limit"
+    else:
+        how = {"budget": "Without the budget", "min_calories": "Without the calorie minimum",
+               "max_calories": "Without the calorie limit",
+               "calorie_limits": "Without the calorie limits"}.get(dropped, "Closest")
+    return f"{how}: {priced}"
+
+
+def left_out_line(result: dict) -> str | None:
+    """How many items were left out of the search for having no calorie data
+    (only when the target has calorie limits, so they couldn't be counted)."""
+    left = result.get("left_out") or []
+    if not left:
+        return None
+    were = "item was" if len(left) == 1 else "items were"
+    return (f"{len(left)} {were} left out of the search because the menu has no calorie data for "
+            f"{'it' if len(left) == 1 else 'them'}: {_and(left)}.")
+
+
+def no_order_lines(result: dict, target, chain, width: int = WIDTH) -> list:
+    """For an engine result whose "result" is "no_valid_order": what can't be
+    met, items left out for missing calorie data, and the nearest orders."""
+    lines = [cant_meet(target, chain)]
+    left = left_out_line(result)
+    if left:
+        lines += textwrap.wrap(left, width=width)
+    nearest = result.get("nearest") or []
+    if not nearest:
+        lines.append("Dropping any one limit doesn't help either. Try asking for less.")
+        return lines
+    if len(nearest) == 1:
+        # Only one limit can be dropped to find an order: that's the one that can't be met.
+        limit = {"budget": "budget", "min_calories": "calorie minimum", "max_calories": "calorie limit",
+                 "calorie_limits": "calorie limits"}.get(nearest[0]["dropped"], "limit")
+        lines.append(f"The {limit} is what can't be met. The closest order without it:")
+    else:
+        lines.append("Each of these drops one limit:")
+    names = Names(chain)
+    for alt in nearest:
+        lines += textwrap.wrap(_alternative_heading(alt), width=width, initial_indent="  ",
+                               subsequent_indent="    ")
+        order = sorted(alt.get("order", []), key=lambda e: "contents" not in e)
+        q = max([len(str(e["quantity"])) for e in order] + [1])
+        for entry in order:
+            lines += ["  " + line for line in entry_lines(entry, names, width - 2, q)]
+    return lines
+
+
+def _missing_from(result: dict, chain) -> list:
+    """Items in the order that the menu has no calorie data for."""
+    if chain is None or not getattr(chain, "no_calorie_data", None):
+        return []
+    names = Names(chain)
+    missing = set(chain.no_calorie_data)
+    found = []
+    for entry in result.get("order", []):
+        for part in entry.get("contents", [entry]):
+            name = names.item(part["item"])
+            for label in (name, f"{name} ({part.get('size')})"):
+                if label in missing and label not in found:
+                    found.append(label)
+    return found
+
+
+def calorie_note(result: dict, chain, width: int = WIDTH) -> list:
+    """For an order: items left out for missing calorie data, or why the
+    calorie total is only "at least" that many."""
+    left = left_out_line(result)
+    if left:
+        return textwrap.wrap(left, width=width)
+    if result.get("calories_complete", True):
+        return []
+    missing = _missing_from(result, chain)
+    has = "has" if len(missing) == 1 else "have"
+    if missing:
+        text = f"{_and(missing)} {has} no calorie data, so the calorie total doesn't count {'it' if len(missing) == 1 else 'them'}."
+    else:
+        text = "Some items in this order have no calorie data, so the calorie total doesn't count them."
+    return textwrap.wrap(text, width=width)

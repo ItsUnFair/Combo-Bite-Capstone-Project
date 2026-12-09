@@ -25,8 +25,11 @@ instead (any burger), found by looking the item up on every loaded menu
 
 The order is shown the way it's placed at the counter (task 4.1).
 
-Still to come in later tasks: the no-valid-order and missing-calorie
-messages (4.2), "Why this order" (5.1) and the full help text (10.2).
+When nothing meets the whole target, it says which part can't be met and
+shows the nearest orders with one limit dropped (task 4.2).
+
+Still to come in later tasks: "Why this order" (5.1) and the full help text
+(10.2).
 """
 
 from __future__ import annotations
@@ -39,7 +42,7 @@ import re
 from combobite import engine, ignored, llm, reply
 from combobite.prompt import RequestTooLong
 from combobite.questions import CANCEL_WORDS, BadAnswer, Cancelled, ConsoleIO, read_chain, understand
-from combobite.display import order_lines
+from combobite.display import calorie_note, no_order_lines, order_lines
 from combobite.summary import looking_for, money
 
 QUIT_WORDS = {"quit", "exit", "q", "bye", "goodbye"}
@@ -171,7 +174,7 @@ class Session:
         except (engine.EngineNotFound, engine.SolveProblem) as problem:
             self.io.tell(f"Something went wrong searching that menu: {problem}")
             return
-        self.show_result(result)
+        self.show_result(result, target)
 
     def request_error(self, error) -> None:
         names = _names([c.name for c in self.report.chains])
@@ -306,24 +309,21 @@ class Session:
         chain = self.report.chain(chain_id)
         return chain.name if chain else chain_id
 
-    def show_result(self, result: dict) -> None:
-        """The engine's answer: the order the way it's placed (task 4.1). Task
-        4.2 replaces the no-valid-order and missing-calorie messages, and 5.1
-        the savings line with "Why this order"."""
+    def show_result(self, result: dict, target) -> None:
+        """The engine's answer: the order the way it's placed (task 4.1), or
+        what can't be met and the nearest orders (task 4.2), with a note about
+        items that have no calorie data. Task 5.1 replaces the savings line
+        with "Why this order"."""
         chain = self.report.chain(self.chain)
         kind = result["result"]
         if kind == "too_many_items":
             self.io.tell("That's more than 10 items. ComboBite plans orders of up to 10 at a time.")
             return
         if kind == "no_valid_order":
-            self.io.tell("Nothing on this menu meets all of that.")
-            for alt in result.get("nearest", []):
-                without = {"budget": "Without the budget", "min_calories": "Without the calorie minimum",
-                           "max_calories": "Without the calorie maximum",
-                           "calorie_limits": "Without the calorie limits"}.get(alt["dropped"], "Closest")
-                self.io.tell(f"  {without}: {money(alt['total_cents'])} for {alt['calories']:,} calories")
+            for line in no_order_lines(result, target, chain):
+                self.io.tell(line)
             return
-        for line in order_lines(result, chain):
+        for line in order_lines(result, chain) + calorie_note(result, chain):
             self.io.tell(line)
         if not result.get("all_single_items") and result.get("savings_cents", 0) > 0:
             self.io.tell(f"Ordered one at a time it would cost {money(result['separately_cents'])}, "

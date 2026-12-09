@@ -7,8 +7,8 @@ then explains why.
 
 > Status: the menu data, data checks, price refresh, optimizer and request
 > reading are working, and plain `combobite` opens the ordering prompt and
-> shows the cheapest order the way it's placed. Next are the no-valid-order
-> messages (4.2) and "Why this order" (5.1).
+> shows the cheapest order the way it's placed, or what can't be met and the
+> nearest orders. Next is "Why this order" (5.1).
 
 ## How it's built
 

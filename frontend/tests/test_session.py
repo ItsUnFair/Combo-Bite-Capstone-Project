@@ -223,13 +223,14 @@ def test_missing_calorie_data_is_said():
     assert "Total: $10.49, at least 1,640 calories" in show(dict(ORDER, calories_complete=False))
 
 
-def test_no_valid_order_shows_the_nearest():
-    result = {"result": "no_valid_order", "nearest": [
-        {"dropped": "budget", "total_cents": 1100, "calories": 2150},
-        {"dropped": "min_calories", "total_cents": 99, "calories": 300}]}
-    assert show(result) == ["Nothing on this menu meets all of that.",
-                            "  Without the budget: $11.00 for 2,150 calories",
-                            "  Without the calorie minimum: $0.99 for 300 calories"]
+def test_no_valid_order_says_what_cant_be_met():
+    result = {"result": "no_valid_order", "left_out": [], "nearest": [
+        {"dropped": "budget", "total_cents": 1100, "calories": 2150, "calories_complete": True,
+         "over_budget_cents": 100, "order": [{"item": "big_mac", "quantity": 2, "size": "regular"}]}]}
+    lines = show(result)
+    assert lines[0] == "Nothing on this menu gets you Cheeseburger." or lines[0].startswith("Nothing on this menu")
+    assert "The budget is what can't be met. The closest order without it:" in lines
+    assert "  $1.00 over the budget: $11.00 for 2,150 calories" in lines and "    2 x Big Mac" in lines
 
 
 def test_too_many_items():

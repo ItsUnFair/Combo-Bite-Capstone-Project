@@ -23,8 +23,19 @@ def as_menu(data: dict) -> ChainMenu:
         bundles=[{"id": b["id"], "name": b["name"]} for b in data["bundles"]],
         add_ons=[{"id": a["id"], "name": a["name"]} for a in data["add_ons"]],
         prices_checked=data["prices_checked"], price_age_days=40, prices_stale=False,
-        no_calorie_data=[], warnings=[],
+        no_calorie_data=_no_calorie_data(data), warnings=[],
     )
+
+
+def _no_calorie_data(data: dict) -> list:
+    """Items with no calories listed, named the way the engine names them
+    (task 7.1): just the name for a one-size item, "Pepsi (small)" otherwise."""
+    names = []
+    for item in data["items"]:
+        for size in item["sizes"]:
+            if size.get("calories") is None:
+                names.append(item["name"] if len(item["sizes"]) == 1 else f"{item['name']} ({size['size']})")
+    return names
 
 
 CHAINS = [as_menu(data) for data in FILES.values()]
