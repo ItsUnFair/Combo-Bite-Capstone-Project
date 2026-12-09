@@ -6,8 +6,9 @@ chain's combos, bundles and single items for the cheapest order that fits,
 then explains why.
 
 > Status: the menu data, data checks, price refresh, optimizer and request
-> reading are working, and plain `combobite` opens the ordering prompt. Next
-> are chain selection (1.3), the order layout (4.1) and "Why this order" (5.1).
+> reading are working, and plain `combobite` opens the ordering prompt and
+> shows the cheapest order the way it's placed. Next are the no-valid-order
+> messages (4.2) and "Why this order" (5.1).
 
 ## How it's built
 
@@ -17,7 +18,7 @@ then explains why.
 | Front end | Python 3.10+ | `frontend/` | The `combobite` command, LLM request parsing, output and explanations |
 | Menu data | JSON | `data/` | One file per chain (`data/chains/`), plus a format example in `data/sample/` |
 | Test data | JSON | `tests/` | Target examples and parser sample requests shared by both halves |
-| Docs | Markdown | `docs/` | [Data file format](docs/data-format.md), [target format](docs/target-format.md), [price refresh](docs/price-refresh.md), [optimizer rules](docs/optimizer-rules.md), [LLM connection](docs/llm.md), [request prompt](docs/request-prompt.md), [reply checks](docs/reply-checks.md), [ignored parts](docs/ignored-parts.md), [step-by-step questions](docs/step-by-step.md), [parser tests](docs/parser-tests.md), [summary line](docs/summary-line.md), [ordering prompt](docs/ordering-prompt.md) |
+| Docs | Markdown | `docs/` | [Data file format](docs/data-format.md), [target format](docs/target-format.md), [price refresh](docs/price-refresh.md), [optimizer rules](docs/optimizer-rules.md), [LLM connection](docs/llm.md), [request prompt](docs/request-prompt.md), [reply checks](docs/reply-checks.md), [ignored parts](docs/ignored-parts.md), [step-by-step questions](docs/step-by-step.md), [parser tests](docs/parser-tests.md), [summary line](docs/summary-line.md), [ordering prompt](docs/ordering-prompt.md), [order display](docs/order-display.md) |
 
 Chains covered: McDonald's, Wendy's, Burger King and Taco Bell. Their prices
 are national-average estimates until they're checked at one store; see

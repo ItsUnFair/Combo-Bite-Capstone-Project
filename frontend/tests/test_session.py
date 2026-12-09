@@ -72,7 +72,7 @@ def test_every_command_and_a_blank_line():
     assert "Some examples:" in told and all(e in told for e in EXAMPLES)  # help
     assert told.count("I couldn't find an order in that.") == 2  # blank and spaces
     assert "Looking for: McDonald's, 2 x Big Mac, large World Famous Fries, $12.00 max" in told  # a request
-    assert "Best order: $10.49, 1,640 calories" in told
+    assert "Order this:" in told and "Total: $10.49, 1,640 calories" in told
     assert told.endswith("Bye!")  # quit
     assert io.asked == ["\n> "] * 5
 
@@ -118,7 +118,7 @@ def test_a_request_shows_the_line_what_was_ignored_and_the_result():
     told = io.told
     line = told.index("Looking for: McDonald's, Big Mac")
     note = told.index("I can't filter by ingredients or diets, so 'vegetarian' was ignored.")
-    best = told.index("Best order: $10.49, 1,640 calories")
+    best = told.index("Order this:")
     assert line < note < best
     assert solver.targets[0].chain == "mcdonalds" and solver.targets[0].items[0].item == "big_mac"
 
@@ -165,7 +165,7 @@ def test_without_the_llm_the_questions_take_over():
     assert s.run() == 0
     told = io.transcript
     assert "No LLM is set up" in told and "Looking for: McDonald's, 2 x Cheeseburger" in told
-    assert "Best order:" in told and s.chain == "mcdonalds"
+    assert "Order this:" in told and s.chain == "mcdonalds"
 
 
 def test_cancelling_the_questions_goes_back_to_the_prompt():
@@ -200,8 +200,8 @@ def show(result):
 
 
 def test_a_bundle_and_a_single_item():
-    assert show(ORDER) == ["Best order: $10.49, 1,640 calories", "  1 x large World Famous Fries",
-                           "  1 x 2 for $6 Mix & Match: Big Mac, Big Mac",
+    assert show(ORDER) == ["Order this:", "  1 x 2 for $6 Mix & Match", "          2 x Big Mac",
+                           "  1 x large World Famous Fries", "Total: $10.49, 1,640 calories",
                            "Ordered one at a time it would cost $16.47, so this saves $5.98."]
 
 
@@ -210,17 +210,17 @@ def test_a_combo_with_an_upsize():
         {"role": "main", "item": "big_mac", "size": "regular"}, {"role": "side", "item": "fries", "size": "large"},
         {"role": "drink", "item": "coca_cola", "size": "large"}]}])
     lines = show(result)
-    assert lines[1].startswith("  2 x ") and "(large): Big Mac, large World Famous Fries, large Coca-Cola" in lines[1]
+    assert lines[1:3] == ["  2 x large Big Mac Meal", "          Big Mac, large World Famous Fries, large Coca-Cola"]
 
 
 def test_separate_items_have_no_savings_line():
     result = dict(ORDER, all_single_items=True, savings_cents=0,
                   order=[{"item": "cheeseburger", "quantity": 2, "size": "regular"}])
-    assert show(result) == ["Best order: $10.49, 1,640 calories", "  2 x Cheeseburger"]
+    assert show(result) == ["Order this:", "  2 x Cheeseburger", "Total: $10.49, 1,640 calories"]
 
 
 def test_missing_calorie_data_is_said():
-    assert "(some items have no calorie data)" in show(dict(ORDER, calories_complete=False))[0]
+    assert "Total: $10.49, at least 1,640 calories" in show(dict(ORDER, calories_complete=False))
 
 
 def test_no_valid_order_shows_the_nearest():
@@ -288,7 +288,7 @@ def test_a_whole_session_with_the_real_engine():
     s = Session(engine.start_up(), io, make_client=lambda: llm.ScriptedClient(
         [target_reply(items=[item("big_mac", 2), item("fries", size="large")])]))
     assert s.run() == 0
-    assert "Best order: $" in io.transcript
+    assert "Order this:" in io.transcript and "Total: $" in io.transcript
 
 
 def test_solve_removes_its_temporary_file(monkeypatch, tmp_path):

@@ -23,9 +23,10 @@ Wendy's), ComboBite says so and asks whether to search the closest category
 instead (any burger), found by looking the item up on every loaded menu
 (task 1.4).
 
-Still to come in later tasks: the order layout (4.1), the no-valid-order and missing-calorie
-messages (4.2), "Why this order" (5.1) and the full help text (10.2). The
-result printed here is a short readable version until then.
+The order is shown the way it's placed at the counter (task 4.1).
+
+Still to come in later tasks: the no-valid-order and missing-calorie
+messages (4.2), "Why this order" (5.1) and the full help text (10.2).
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ import re
 from combobite import engine, ignored, llm, reply
 from combobite.prompt import RequestTooLong
 from combobite.questions import CANCEL_WORDS, BadAnswer, Cancelled, ConsoleIO, read_chain, understand
+from combobite.display import order_lines
 from combobite.summary import looking_for, money
 
 QUIT_WORDS = {"quit", "exit", "q", "bye", "goodbye"}
@@ -304,27 +306,10 @@ class Session:
         chain = self.report.chain(chain_id)
         return chain.name if chain else chain_id
 
-    def _thing_name(self, entry: dict, chain) -> str:
-        items = {i["id"]: i["name"] for i in chain.items}
-        if "item" in entry and "contents" not in entry:
-            size = entry.get("size")
-            name = items.get(entry["item"], entry["item"])
-            return f"{size} {name}" if size and size != "regular" else name
-        deals = {d["id"]: d["name"] for d in chain.combos + chain.bundles}
-        deal = entry.get("combo") or entry.get("bundle")
-        name = deals.get(deal, deal)
-        if entry.get("upsize"):
-            name += f" ({entry['upsize']})"
-        inside = []
-        for part in entry.get("contents", []):
-            size = part.get("size")
-            part_name = items.get(part["item"], part["item"])
-            inside.append(f"{size} {part_name}" if size and size != "regular" else part_name)
-        return f"{name}: {', '.join(inside)}" if inside else name
-
     def show_result(self, result: dict) -> None:
-        """A short readable result. Task 4.1 replaces this with the full order
-        layout, and 4.2 with the no-valid-order and missing-calorie messages."""
+        """The engine's answer: the order the way it's placed (task 4.1). Task
+        4.2 replaces the no-valid-order and missing-calorie messages, and 5.1
+        the savings line with "Why this order"."""
         chain = self.report.chain(self.chain)
         kind = result["result"]
         if kind == "too_many_items":
@@ -338,11 +323,8 @@ class Session:
                            "calorie_limits": "Without the calorie limits"}.get(alt["dropped"], "Closest")
                 self.io.tell(f"  {without}: {money(alt['total_cents'])} for {alt['calories']:,} calories")
             return
-        calories = f"{result['calories']:,} calories" + ("" if result.get("calories_complete", True)
-                                                          else " (some items have no calorie data)")
-        self.io.tell(f"Best order: {money(result['total_cents'])}, {calories}")
-        for entry in result["order"]:
-            self.io.tell(f"  {entry['quantity']} x {self._thing_name(entry, chain)}")
+        for line in order_lines(result, chain):
+            self.io.tell(line)
         if not result.get("all_single_items") and result.get("savings_cents", 0) > 0:
             self.io.tell(f"Ordered one at a time it would cost {money(result['separately_cents'])}, "
                          f"so this saves {money(result['savings_cents'])}.")

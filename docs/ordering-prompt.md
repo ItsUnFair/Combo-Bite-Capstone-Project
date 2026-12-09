@@ -16,9 +16,11 @@ Type "help" for more examples, or "quit" to leave.
 
 > two big macs and a large fries under $12 at mcdonalds
 Looking for: McDonald's, 2 x Big Mac, large World Famous Fries, $12.00 max
-Best order: $10.49, 1,640 calories
+Order this:
+  1 x 2 for $6 Mix & Match
+          2 x Big Mac
   1 x large World Famous Fries
-  1 x 2 for $6 Mix & Match: Big Mac, Big Mac
+Total: $10.49, 1,640 calories
 Ordered one at a time it would cost $16.47, so this saves $5.98.
 
 > 
@@ -62,12 +64,12 @@ Commands work in any capitals and with a trailing period ("Quit.").
    ignored parts ([ignored-parts.md](ignored-parts.md)).
 6. **The search.** The checked target goes to the C++ engine
    (`engine.solve`, which runs `combobite-engine solve --json` with the
-   target in a temporary file that's removed afterwards). The result shows
-   the total, the calories, each thing to order, and the savings over
-   ordering one at a time. When nothing meets every limit, the nearest
-   orders with one limit dropped are listed. Task 4.1 replaces this with the
-   full order layout, 4.2 with the no-valid-order and missing-calorie
-   messages, and 5.1 adds "Why this order".
+   target in a temporary file that's removed afterwards). The order is shown
+   the way it's placed, one line per thing to say at the counter, then the
+   total ([order-display.md](order-display.md)), and the savings over ordering
+   one at a time. When nothing meets every limit, the nearest orders with one
+   limit dropped are listed. Task 4.2 replaces that with the full
+   no-valid-order and missing-calorie messages, and 5.1 adds "Why this order".
 
 ## Picking the chain (task 1.3)
 
