@@ -89,7 +89,8 @@ def test_each_price_gets_the_right_status(data):
     assert changes["coca_cola/medium"].status == "unchanged"   # "Medium Coca-Cola®"
     assert changes["bacon_king/regular"].status == "held"      # $12.49 -> $1.99 is not believable
     assert changes["royal_crispy_chicken/regular"].status == "no match"
-    assert changes["combo:whopper_meal"].status == "no match"  # needs an alias
+    assert changes["combo:whopper_meal"].new_cents == 1029     # the real alias (a variant of "Whopper")
+    assert changes["combo:royal_crispy_meal"].status == "no match"  # no alias yet
     assert result.store.number == "99999" and result.store.city == "Testville"
 
 
@@ -98,6 +99,21 @@ def test_alias_matches_a_combo_to_a_variant(data):
               "aliases": {"combo:whopper_meal": ["Whopper | Medium - Side and Drink Included"]}}
     result = prices.refresh_chain(data / "burger_king.json", source, rows("burger_king"), today=TODAY, dry_run=True)
     assert by_key(result)["combo:whopper_meal"].new_cents == 1029
+
+
+def test_the_saved_store_menu_matches_four_meals(data):
+    """The aliases in data/price_sources.json were read from a real store's
+    menu (raw-menus/burger_king.json): each medium meal is a variant of its
+    sandwich. Royal Crispy Chicken and the nuggets aren't in that file."""
+    saved = json.loads((ROOT / "raw-menus" / "burger_king.json").read_text(encoding="utf-8"))
+    result = prices.refresh_chain(data / "burger_king.json", SOURCES["burger_king"], saved, today=TODAY,
+                                  dry_run=True)
+    changes = by_key(result)
+    for meal, cents in [("whopper_meal", 1089), ("double_whopper_meal", 1209), ("bacon_king_meal", 1429),
+                        ("original_chicken_meal", 1019)]:
+        assert (changes[f"combo:{meal}"].status, changes[f"combo:{meal}"].new_cents) == ("updated", cents)
+    assert changes["combo:royal_crispy_meal"].status == "no match"
+    assert sum(c.status == "updated" for c in result.changes) == 13
 
 
 def test_allow_big_changes_applies_held_prices(data):

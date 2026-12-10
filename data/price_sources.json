@@ -5,7 +5,8 @@
     "'input' is sent to the actor as-is, plus the location you type, in the field named by 'location_field'.",
     "'item_names' lists other names the store's menu may use for one of our items, by item id. Sizes are added automatically ('Medium French Fries', 'French Fries | Medium').",
     "'aliases' gives exact menu names for one priced entry, by key: 'item_id/size', 'combo:id', 'bundle:id' or 'add_on:id'. A variant of a menu item is written 'Item name | Variant name'.",
-    "The names below are first guesses from each chain's website. Run a refresh with --dry-run, read the 'no match' lines, and add the store's real names here."
+    "The names below are first guesses from each chain's website. Run a refresh with --dry-run, read the 'no match' lines, and add the store's real names here.",
+    "Burger King's meal aliases come from a real store menu (raw-menus/burger_king.json, store #1848). A meal there is a variant of its sandwich; our meals are medium, so they use the 'Medium - Side and Drink Included' variant."
   ],
   "chains": {
     "burger_king": {
@@ -22,7 +23,12 @@
         "fries": ["French Fries"],
         "nuggets": ["Chicken Nuggets"]
       },
-      "aliases": {}
+      "aliases": {
+        "combo:whopper_meal": ["Whopper | Medium - Side and Drink Included"],
+        "combo:double_whopper_meal": ["Double Whopper | Medium - Side and Drink Included"],
+        "combo:bacon_king_meal": ["Bacon King | Medium - Side and Drink Included"],
+        "combo:original_chicken_meal": ["Original Chicken Sandwich | Medium - Side and Drink Included"]
+      }
     },
     "wendys": {
       "actor": "memo23~wendys-menu-scraper",

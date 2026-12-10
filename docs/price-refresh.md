@@ -114,3 +114,24 @@ Run again with `--from-raw raw-menus --dry-run` to test the change for free.
   the store, since the rest are older.
 - **The item names in `price_sources.json` are first guesses** until they've
   been checked against a real store's menu.
+
+## Where the names stand
+
+| Chain | Checked against a real menu? | Matches |
+|---|---|---|
+| Burger King | Yes: `raw-menus/burger_king.json` (store #1848, Glendale Heights, IL) | 13 of 18 prices: every sandwich except Royal Crispy Chicken, the fries, both Cokes, and the Whopper, Double Whopper, Bacon King and Original Chicken Sandwich meals |
+| Wendy's | Not yet | First guesses only |
+| Taco Bell | Not yet | First guesses only |
+
+Burger King's other 5 (Royal Crispy Chicken and its meal, both sizes of
+nuggets, and the 8 pc Nuggets Meal) aren't in the saved file at all. It holds
+only 100 rows, mostly breakfast, which looks like a limit on the scraper's
+side (ComboBite asks for every row). If the actor's input page shows an item
+limit, raise it in the chain's `input` in `price_sources.json`, save a new
+menu with `--save-raw raw-menus`, and add those names the same way. Wendy's
+and Taco Bell need a saved menu first; their refreshes cost a few cents of
+Apify credit each.
+
+The saved menu is only used to test names. The chain files still hold the
+national-average estimates, because the hand-calculated optimizer cases
+(`tests/optimizer_cases.json`) were worked out from those prices.
