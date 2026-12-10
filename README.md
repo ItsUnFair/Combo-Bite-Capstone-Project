@@ -5,12 +5,17 @@ describe what you're hungry for in plain English, and it searches the
 chain's combos, bundles and single items for the cheapest order that fits,
 then explains why.
 
+**Just want to use it?** The [user guide](docs/user-guide.md) walks you from
+nothing installed to your first order on Windows. The rest of this README is
+for developers.
+
 > Status: the menu data, data checks, price refresh, optimizer and request
 > reading are working, and plain `combobite` opens the ordering prompt and
 > shows the cheapest order the way it's placed, or what can't be met and the
 > nearest orders, with a "Why this order" explanation and the date prices
 > were checked. Whole sessions have been tested end to end on every chain
-> (4.3). Next are the guides and a usability check (10.1, 10.3, 11.x).
+> (4.3), and the [user guide](docs/user-guide.md) is written (10.1). Next are
+> the usability check (10.3) and the developer guides (11.x).
 
 ## How it's built
 
@@ -20,7 +25,7 @@ then explains why.
 | Front end | Python 3.10+ | `frontend/` | The `combobite` command, LLM request parsing, output and explanations |
 | Menu data | JSON | `data/` | One file per chain (`data/chains/`), plus a format example in `data/sample/` |
 | Test data | JSON | `tests/` | Target examples and parser sample requests shared by both halves |
-| Docs | Markdown | `docs/` | [Data file format](docs/data-format.md), [target format](docs/target-format.md), [price refresh](docs/price-refresh.md), [optimizer rules](docs/optimizer-rules.md), [LLM connection](docs/llm.md), [request prompt](docs/request-prompt.md), [reply checks](docs/reply-checks.md), [ignored parts](docs/ignored-parts.md), [step-by-step questions](docs/step-by-step.md), [parser tests](docs/parser-tests.md), [prompt changes](docs/prompt-changes.md), [summary line](docs/summary-line.md), [ordering prompt](docs/ordering-prompt.md), [order display](docs/order-display.md), [why this order](docs/why-this-order.md), [end-to-end testing](docs/end-to-end.md) |
+| Docs | Markdown | `docs/` | [Data file format](docs/data-format.md), [target format](docs/target-format.md), [price refresh](docs/price-refresh.md), [optimizer rules](docs/optimizer-rules.md), [LLM connection](docs/llm.md), [request prompt](docs/request-prompt.md), [reply checks](docs/reply-checks.md), [ignored parts](docs/ignored-parts.md), [step-by-step questions](docs/step-by-step.md), [parser tests](docs/parser-tests.md), [prompt changes](docs/prompt-changes.md), [summary line](docs/summary-line.md), [ordering prompt](docs/ordering-prompt.md), [order display](docs/order-display.md), [why this order](docs/why-this-order.md), [end-to-end testing](docs/end-to-end.md), [user guide](docs/user-guide.md) |
 
 Chains covered: McDonald's, Wendy's, Burger King and Taco Bell. Their prices
 are national-average estimates until they're checked at one store; see
