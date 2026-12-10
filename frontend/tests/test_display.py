@@ -58,8 +58,26 @@ def test_a_bundle():
 
 
 def test_separate_items():
-    lines = display.order_lines(result([single("coca_cola", size="small"), single("cheeseburger", 2)], 428, 500), MCD)
-    assert lines == ["Order this:", "  1 x small Coca-Cola", "  2 x Cheeseburger", "Total: $4.28, 500 calories"]
+    lines = display.order_lines(result([single("cheeseburger", 2), single("coca_cola", size="small")], 428, 500), MCD)
+    assert lines == ["Order this:", "  2 x Cheeseburger", "  1 x small Coca-Cola", "Total: $4.28, 500 calories"]
+
+
+def test_separate_items_are_in_menu_order_not_the_engines():
+    """Task 4.3: the engine lists single items by id, which put "Coca-Cola"
+    before the food. They're shown in menu order: food, sides, drinks, desserts."""
+    order = [single("apple_pie"), single("coca_cola", size="large"), single("fries", size="small"), single("mcchicken")]
+    lines = display.order_lines(result(order, 1000, 1500), MCD)
+    assert lines[1:5] == ["  1 x McChicken", "  1 x small World Famous Fries", "  1 x large Coca-Cola",
+                          "  1 x Baked Apple Pie"]
+
+
+def test_add_ons_are_in_menu_order():
+    """Task 4.3: the engine sorted add-ons by id ("Add Bacon + Add Cheese");
+    they follow the menu, the same as the "Looking for" line."""
+    sample = SAMPLE_CHAIN
+    burger = single("cheeseburger", 2)
+    burger["add_ons"] = ["add_bacon", "add_cheese"]
+    assert display.order_lines(result([burger], 876, 880), sample)[1] == "  2 x Cheeseburger + Add Cheese + Add Bacon"
 
 
 def test_a_mix_puts_the_deals_first():
@@ -170,3 +188,15 @@ def test_a_total_with_no_calorie_data_at_all_says_unknown():
     # A small Pepsi at Taco Bell has no calorie data: not "at least 0 calories".
     assert display.total_line({"total_cents": 299, "calories": 0, "calories_complete": False}) == \
         "Total: $2.99, calories unknown"
+
+
+def test_a_search_that_stopped_early_says_so():
+    """Task 4.3: the engine's "gave_up" (its work limit) was never shown."""
+    assert display.gave_up_lines(result([single("big_mac")])) == []
+    stopped = dict(result([single("big_mac")]), gave_up=True)
+    lines = display.gave_up_lines(stopped)
+    assert " ".join(lines) == ("I stopped searching after a few seconds to keep it quick, so there may be a better "
+                               "order than this one.")
+    assert all(len(line) <= 80 for line in lines)
+    nothing = {"result": "no_valid_order", "gave_up": True}
+    assert "I can't say whether an order fits" in " ".join(display.gave_up_lines(nothing))

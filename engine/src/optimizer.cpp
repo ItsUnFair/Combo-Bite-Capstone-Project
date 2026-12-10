@@ -173,6 +173,7 @@ private:
             max_thing_calories_ = std::max(max_thing_calories_, i.calories);
             // Lowest price per wanted item it could cover.
             const int fit = coverage_->fitting_parts(p);
+            max_fit_ = std::max(max_fit_, fit);
             if (fit > 0 && (!unit_rate_ || i.price_cents * unit_rate_->second < unit_rate_->first * fit))
                 unit_rate_ = {i.price_cents, fit};
             if (i.calories > 0) {
@@ -235,9 +236,18 @@ private:
         if (!within_hard_limits(order)) return false;
         const Totals t = totals(order);
         const PricedOrder* best = bar();
+        const int matched = coverage_->units() > 0 ? coverage_->matched_units(order) : 0;
+        // The wanted items still missing have to fit in the places this pass
+        // has left, and no thing covers more than max_fit_ of them. Without
+        // this, the passes too small to hold every wanted item tried every
+        // order of their size (a sandwich, 3 fries and 3 Frostys with a
+        // calorie minimum took 30 seconds, task 4.3).
+        if (coverage_->units() > matched &&
+            static_cast<long long>(coverage_->units() - matched) >
+                static_cast<long long>(pass_max_ - static_cast<int>(order.size())) * max_fit_)
+            return false;
 
         if (target_.goal == Goal::Cheapest) {
-            const int matched = coverage_->units() > 0 ? coverage_->matched_units(order) : 0;
             if (needed_only_) {
                 // Every thing in a "cheapest" candidate is needed. Adding a
                 // thing to an order can only add less, never more, coverage
@@ -270,8 +280,16 @@ private:
             return !best || t.cost + rest <= best->total_cents;
         }
 
-        // Most calories: the most this order could still reach.
-        if (!best) return true;
+        // Most calories. The wanted items still missing cost at least the
+        // menu's lowest price per wanted item, and have to fit the budget.
+        Cents rest = 0;
+        const int missing = coverage_->units() - matched;
+        if (missing > 0) {
+            if (!unit_rate_) return false;  // nothing on the menu covers them
+            rest = div_up(missing * unit_rate_->first, unit_rate_->second);
+        }
+        if (target_.max_price_cents && t.cost + rest > *target_.max_price_cents) return false;
+        // The most this order could still reach.
         const int room = pass_max_ - static_cast<int>(order.size());
         long long more = static_cast<long long>(room) * max_thing_calories_;
         if (target_.max_price_cents && !free_calories_) {
@@ -279,10 +297,27 @@ private:
             more = calories_per_cent_ ? std::min<long long>(more, left * calories_per_cent_->second / calories_per_cent_->first)
                                       : 0;
         }
-        const long long reachable = t.calories + more;
+        long long reachable = t.calories + more;
+        // No valid order goes over the calorie maximum, so neither can this
+        // estimate. Without this cut, "most food for $24, under 2,850
+        // calories" searched for a minute once an order hit 2,850 (task 4.3).
+        if (target_.max_calories) reachable = std::min<long long>(reachable, *target_.max_calories);
+        // It can't reach the calorie minimum. Until some order is found,
+        // nothing else rules an order out, so without this an impossible
+        // request tried every order (54 seconds for 3 Dave's Singles and
+        // 3,550 calories for $25.75, task 4.3).
+        if (target_.min_calories && reachable < *target_.min_calories) return false;
+        if (!best) return true;
         if (reachable < best->calories) return false;
-        // Even matching the calories, it would cost more.
-        return !(reachable == best->calories && t.cost > best->total_cents);
+        if (reachable > best->calories) return true;
+        // It can at most match the calories (always, once an order is at the
+        // calorie maximum), so it has to reach them for no more money. The
+        // calories still missing cost at least the menu's lowest price per
+        // calorie (task 4.3).
+        Cents fill = rest;  // the missing wanted items, or the missing calories, whichever costs more
+        const long long need = static_cast<long long>(best->calories) - t.calories;
+        if (need > 0 && calorie_cost_) fill = std::max<Cents>(fill, div_up(need * calorie_cost_->first, calorie_cost_->second));
+        return t.cost + fill <= best->total_cents;
     }
 
     void score(const Candidate& c) {
@@ -392,6 +427,7 @@ private:
     mutable std::vector<int> matched_by_size_ = std::vector<int>(kItemCap + 2, 0);
     // Best rates on the menu, as (price, amount) so they're compared exactly.
     int max_thing_calories_ = 0;
+    int max_fit_ = 0;  // the most wanted items one thing can cover
     std::optional<std::pair<Cents, int>> unit_rate_;          // price per wanted item covered
     std::optional<std::pair<Cents, int>> calorie_cost_;       // price per calorie
     std::optional<std::pair<Cents, int>> calories_per_cent_;  // calories per cent

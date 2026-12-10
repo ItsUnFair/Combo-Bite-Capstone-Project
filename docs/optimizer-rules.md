@@ -145,10 +145,25 @@ within the limits and at least as good as the best order found so far:
   that for less than the menu's lowest price per calorie.
 - **Can't reach the calorie minimum:** even if every remaining place held
   the highest-calorie thing on the menu.
+- **No room for the wanted items:** the wanted items still missing can't
+  fit in the places left, since no thing on the menu covers more than a
+  certain number of them (the most any combo or bundle covers). Without
+  this, the early passes, too small to hold every wanted item, tried every
+  order of their size (task 4.3).
+- **Most calories, before any order is found:** an order that can't reach
+  the calorie minimum, or can't pay for the wanted items still missing
+  within the budget, is dropped too. Before task 4.3, nothing ruled an order
+  out until a first valid one was found, so an impossible request tried
+  every order.
 - **Can't get more calories (`most_calories`):** even spending the rest of
   the budget at the menu's best calories per cent, and filling every
   remaining place with its highest-calorie thing, it couldn't reach the best
-  order's calories (or could only match them at a higher price).
+  order's calories (or could only match them at a higher price). The
+  estimate never goes over a calorie maximum, since no valid order can.
+  When it can at most match the best order's calories (always, once that
+  order is at the maximum), the calories still missing must cost at least
+  the menu's lowest price per calorie, and the total can't be higher than
+  the best order's (task 4.3).
 - **Covers nothing new:** in a `cheapest` order with no calorie minimum,
   every thing must be needed. A thing that covers no wanted item the order
   didn't already cover never will as more is added, so it's dropped.
@@ -205,6 +220,36 @@ Measured on the big requests in `tests/speed_targets.json` (Debug build):
 | Wendy's: at least 3,500 calories for $30 or less | 18 s | 0.02 s |
 
 Every answer is the same before and after.
+
+Task 4.3 found three more slow kinds of request. The most calories with a
+calorie maximum: once an order reached the maximum, nothing could be ruled
+out for calories, so the search tried almost everything. Many wanted items
+with a calorie minimum: the passes for small orders, which can't hold every
+wanted item, still tried every order of their size. And the most calories
+with a calorie minimum that can't be met: nothing was ruled out until a
+first order was found, which never happened. The shortcuts above fixed all
+three:
+
+| Request | Before 4.3 | After 4.3 |
+|---|---|---|
+| Wendy's: most calories for $27.75, at most 2,850, with 2 sides and a large drink | 61 s | 1.7 s |
+| Wendy's: most calories for $24, at most 2,850, with a burger | 23 s | 0.08 s |
+| Wendy's: a Spicy Chicken Sandwich, 3 large fries and 3 small Frostys, at least 1,450 calories | 30 s | 0.44 s |
+| Wendy's: most calories for $25.75 with 3 Dave's Singles, at least 3,550 calories (nothing fits) | 54 s | 0.67 s |
+| McDonald's: 3 Quarter Pounders, 2 apple pies, 2 desserts and 2 chicken, at least 2,050 calories | over 30 s | 2.0 s |
+
+All of these are in `tests/speed_targets.json` now. The old and new engines gave the
+same answer on 734 random requests (400 with the most calories and a calorie
+maximum, 199 mixing every goal and limit, 135 with several wanted items and
+calorie limits), with the next-best and nearest orders included. Another 16
+took the old engine too long to compare (over 10 or 30 seconds); for
+example, McDonald's most calories for $29.75 at most 2,430 with a drink took
+it over 30 seconds and takes the new one 0.05. The app
+also gives every search a work limit of 5 million partial orders (about five
+seconds), and says so if the search stops there, so no request makes the
+customer wait a minute. One kind of request still reaches it: the most
+calories for a big budget with several wanted items (see
+[end-to-end.md](end-to-end.md)).
 
 `combobite-engine solve <target file>` (or `solve --case <id>`) prints the
 best order. `--json` prints it in the same shape as `expected` in the test

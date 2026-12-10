@@ -31,6 +31,8 @@ notice. See docs/why-this-order.md.
 
 from __future__ import annotations
 
+import re
+
 import textwrap
 from datetime import date
 
@@ -63,6 +65,7 @@ def _things(order: list) -> int:
 def describe(order: list, names: Names) -> str:
     """An order in one phrase: "the Whopper Meal and 4 pc Crown Nuggets",
     "2 x Big Mac and large World Famous Fries, ordered separately"."""
+    order = names.counter_order(order)
     deals = [e for e in order if "contents" in e]
     singles = [e for e in order if "contents" not in e]
     things = []
@@ -191,6 +194,8 @@ def equal_price_sentence(result: dict, names: Names) -> str | None:
     other = others[0]
     more = f" ({len(others) - 1} other {'order costs' if len(others) == 2 else 'orders cost'} the same too)" \
         if len(others) > 1 else ""
+    if len(others) > 1 and _outline(other) != _outline(result["order"]):
+        return _several_equal(result, others, names)
     if _outline(other) == _outline(result["order"]):
         # The same things to order: only a pick inside a deal differs.
         mine = {(e.get("combo") or e.get("bundle"), e.get("upsize")): e for e in result["order"] if "contents" in e}
@@ -209,6 +214,20 @@ def equal_price_sentence(result: dict, names: Names) -> str | None:
     else:
         why = "Both are the same number of things to order, so either works."
     return f"Another order costs the same ({money(result['total_cents'])}){more}: {what}. {why}"
+
+
+def _several_equal(result: dict, others: list, names: Names) -> str:
+    """Two or more other orders cost the same (task 4.3 found "Another order
+    costs the same ($5.47) (1 other order costs the same too): ... Both are
+    ..." for three). Names the first and says why this one is shown."""
+    mine = _things(result["order"])
+    fewest = min(_things(o) for o in others)
+    if mine < fewest:
+        why = f"This one is shown because it's the fewest things to order ({mine})."
+    else:
+        why = "None of them is fewer things to order than this one, so any of them works."
+    return (f"{len(others)} other orders cost the same ({money(result['total_cents'])}), such as "
+            f"{describe(others[0], names)}. {why}")
 
 
 def _held(parts: list, names: Names) -> str:
@@ -300,10 +319,10 @@ def nearest_sentences(result: dict, target) -> list:
     for n, alt in enumerate(result.get("nearest") or []):
         which = f"The {ORDINALS[n]} order" if len(result["nearest"]) > 1 else "That order"
         dropped = alt["dropped"]
-        if dropped == "budget" and "over_budget_cents" in alt and target.max_price_cents is not None:
+        if dropped == "budget" and alt.get("over_budget_cents", 0) > 0 and target.max_price_cents is not None:
             sentences.append(f"{which} meets everything else but goes {money(alt['over_budget_cents'])} over your "
                              f"{money(target.max_price_cents)} budget.")
-        elif dropped == "min_calories" and "calories_short" in alt and target.min_calories is not None:
+        elif dropped == "min_calories" and alt.get("calories_short", 0) > 0 and target.min_calories is not None:
             if target.max_price_cents is not None:
                 sentences.append(f"{which} is the most food {money(target.max_price_cents)} buys, "
                                  f"{alt['calories_short']:,} calories short of the {target.min_calories:,} you "
@@ -311,7 +330,7 @@ def nearest_sentences(result: dict, target) -> list:
             else:
                 sentences.append(f"{which} is {alt['calories_short']:,} calories short of the "
                                  f"{target.min_calories:,} you asked for.")
-        elif dropped == "max_calories" and "calories_over" in alt and target.max_calories is not None:
+        elif dropped == "max_calories" and alt.get("calories_over", 0) > 0 and target.max_calories is not None:
             sentences.append(f"{which} goes {alt['calories_over']:,} calories over your "
                              f"{target.max_calories:,}-calorie limit.")
         elif dropped in ("max_calories", "calorie_limits"):
@@ -330,6 +349,9 @@ def _bullets(heading: str, sentences: list, width: int) -> list:
         return []
     lines = [heading]
     for sentence in sentences:
+        # A name that ends in a period ("Whopper Jr.") ends the sentence too,
+        # never "Whopper Jr.." (task 4.3).
+        sentence = re.sub(r"(?<!\.)\.\.(?=\s|$)", ".", sentence)
         lines += textwrap.wrap(sentence, width=width, initial_indent="  - ", subsequent_indent="    ",
                                break_on_hyphens=False)
     return lines

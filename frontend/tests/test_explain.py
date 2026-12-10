@@ -91,7 +91,7 @@ def test_the_six_explanations_word_for_word():
     said = {case_id: explain.why_sentences(*solve_case(case_id)) for case_id, _ in SIX}
     assert said["sample_combo_beats_parts"] == [
         "Ordered one at a time, these items would cost $9.37, so the Classic Burger Combo saves you $0.88.",
-        "The next-best order costs $0.88 more ($9.37): medium Soft Drink, medium Fries and Classic Burger, "
+        "The next-best order costs $0.88 more ($9.37): Classic Burger, medium Fries and medium Soft Drink, "
         "ordered separately."]
     assert said["sample_box_with_upcharge"][1] == (
         "The $5 Snack Box comes with a small Soft Drink you didn't ask for, but it's still $1.77 cheaper than "

@@ -26,6 +26,7 @@ from __future__ import annotations
 import difflib
 import json
 import re
+import textwrap
 from dataclasses import dataclass, field
 
 from combobite import llm, prompt, reply
@@ -56,18 +57,50 @@ class Cancelled(Exception):
 # ------------------------------------------------------------------- I/O ---
 
 
+SCREEN_WIDTH = 80  # the default Windows terminal
+ROOM_TO_ANSWER = 60  # a question longer than this is asked with the answer on the next line
+ANSWER_INDENT = "   "
+
+
+def fit(text: str, width: int = SCREEN_WIDTH, indent: str | None = None) -> list:
+    """A line as it fits the screen: as it is when it's short enough,
+    otherwise wrapped between words, keeping its indent (task 4.3 found
+    messages up to 115 characters wide, which the terminal split mid-word)."""
+    if len(text) <= width:
+        return [text]
+    if indent is None:
+        indent = text[:len(text) - len(text.lstrip(" "))]
+    return textwrap.wrap(text, width=width, initial_indent="", subsequent_indent=indent,
+                         break_on_hyphens=False) or [text]
+
+
 class ConsoleIO:
-    """Asks in the terminal. End of input (Ctrl+Z / Ctrl+D) counts as cancel."""
+    """Asks in the terminal. End of input (Ctrl+Z / Ctrl+D) counts as cancel.
+    Everything shown is fitted to 80 characters, and a question over 60
+    characters is shown on its own, with the answer typed on the next line,
+    so the answer has room too (task 4.3)."""
 
     def ask(self, question: str) -> str | None:
+        lead = question[:len(question) - len(question.lstrip("\n"))]
+        text = question[len(lead):]
+        if lead:
+            print(lead[:-1])
+        if len(text) > ROOM_TO_ANSWER:
+            # A long question leaves no room for the answer on its line: show
+            # it, then take the answer on the next line, under it.
+            for line in fit(text.rstrip(" "), indent=ANSWER_INDENT):
+                print(line)
+            text = ANSWER_INDENT
         try:
-            return input(question)
+            return input(text)
         except (EOFError, KeyboardInterrupt, OSError):
             print()
             return None
 
     def tell(self, text: str) -> None:
-        print(text)
+        for line in str(text).split("\n"):
+            for part in fit(line):
+                print(part)
 
 
 @dataclass
@@ -91,6 +124,13 @@ class ScriptedIO:
 
 
 # --------------------------------------------------------- reading answers -
+
+
+def _shown(text: str, limit: int = 40) -> str:
+    """An answer quoted back in a message, cut short so a long paste doesn't
+    fill the screen (task 4.3)."""
+    text = " ".join(str(text).split())
+    return text if len(text) <= limit else text[:limit - 3].rstrip() + "..."
 
 
 class BadAnswer(ValueError):
@@ -119,10 +159,10 @@ def _calories(text: str) -> int:
     text = text.replace(",", "").strip()
     match = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(k)?\s*(?:cal|cals|calories|kcal)?", text)
     if not match:
-        raise BadAnswer(f'"{text}" isn\'t a number of calories.')
+        raise BadAnswer(f'"{_shown(text)}" isn\'t a number of calories.')
     value = float(match.group(1)) * (1000 if match.group(2) else 1)
     if value != int(value):
-        raise BadAnswer(f'"{text}" isn\'t a whole number of calories.')
+        raise BadAnswer(f'"{_shown(text)}" isn\'t a whole number of calories.')
     return int(value)
 
 
@@ -166,7 +206,7 @@ def read_chain(answer: str, chains: list[ChainMenu]) -> str:
     chain_id = _Menus(chains).resolve(text)
     if chain_id is None:
         names = ", ".join(c.name for c in chains)
-        raise BadAnswer(f'"{text}" isn\'t a chain ComboBite covers. Pick a number, or one of: {names}.')
+        raise BadAnswer(f'"{_shown(text)}" isn\'t a chain ComboBite covers. Pick a number, or one of: {names}.')
     return chain_id
 
 
@@ -220,7 +260,7 @@ def _match_food(name: str, chain: ChainMenu) -> tuple[str | None, str | None]:
         best = close[0]
         return (keys[best], None) if best in keys else (None, best)
     hint = f" Did you mean {', '.join(close)}?" if close else ' Type "menu" to see what it sells.'
-    raise BadAnswer(f'I couldn\'t find "{name}" at {chain.name}.{hint}')
+    raise BadAnswer(f'I couldn\'t find "{_shown(name)}" at {chain.name}.{hint}')
 
 
 def read_items(answer: str, chain: ChainMenu) -> list[dict]:
@@ -252,9 +292,9 @@ def read_items(answer: str, chain: ChainMenu) -> list[dict]:
             if size is None:
                 size, words = _take_size(words, sizes, at_start=False)
         if not words:
-            raise BadAnswer(f'"{part.strip()}" doesn\'t say what food you want.')
+            raise BadAnswer(f'"{_shown(part.strip())}" doesn\'t say what food you want.')
         if quantity < 1:
-            raise BadAnswer(f'"{part.strip()}" asks for none. Leave it out instead.')
+            raise BadAnswer(f'"{_shown(part.strip())}" asks for none. Leave it out instead.')
         item_id, category = _match_food(" ".join(words), chain)
         if size is not None:
             options = list(by_id[item_id].get("sizes") or ["regular"]) if item_id else sorted(
@@ -315,11 +355,13 @@ def ask_questions(chains: list[ChainMenu], io=None, session_chain: str | None = 
                   suggested_chain: str | None = None) -> Target:
     """Asks the questions and returns a checked Target. Raises Cancelled when
     the customer stops. `suggested_chain` (a chain the request named) is
-    offered as the answer for Enter when no chain was picked yet."""
+    offered as the answer for Enter, ahead of the session chain."""
     io = io or ConsoleIO()
     if not chains:
         raise ValueError("no chains are loaded")
-    default = session_chain or suggested_chain
+    # A chain the request names wins over the one remembered from earlier
+    # requests, the same as when the LLM reads it (task 4.3).
+    default = suggested_chain or session_chain
     by_id = {c.id: c for c in chains}
 
     # 1. Chain.

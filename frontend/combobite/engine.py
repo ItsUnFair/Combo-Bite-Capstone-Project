@@ -190,6 +190,11 @@ def start_up(
 
 
 SOLVE_TIME_LIMIT_SECONDS = 60  # the speed check keeps big requests under 5 seconds; this is only a safety net
+# The most partial orders one search may look at (the engine's --limit; its
+# own default is 50 million, about a minute). About five seconds on a laptop.
+# A search that reaches it still answers, with "gave_up": true, and the order
+# display says the order may not be the very best (task 4.3).
+SOLVE_WORK_LIMIT = 5_000_000
 
 
 class SolveProblem(Exception):
@@ -208,7 +213,7 @@ def solve(target, data_folder: Path = DEFAULT_DATA_FOLDER, root: Path = PROJECT_
             json.dump(target.to_dict(), file)
         try:
             completed = subprocess.run(
-                [str(engine), "solve", path, "--data", str(data_folder), "--json"],
+                [str(engine), "solve", path, "--data", str(data_folder), "--json", "--limit", str(SOLVE_WORK_LIMIT)],
                 check=False, capture_output=True, text=True, timeout=SOLVE_TIME_LIMIT_SECONDS,
             )
         except subprocess.TimeoutExpired:

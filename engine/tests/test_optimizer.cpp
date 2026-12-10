@@ -485,7 +485,11 @@ void test_speed_targets(const fs::path& project) {
         const OptimizeResult r = optimize(cases.chains.at(*target.chain), target);
         const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
         slowest = std::max(slowest, seconds);
-        check(r.kind == ResultKind::Order, entry.at("id").get<std::string>() + ": finds an order");
+        // A target can say no order fits ("expect": "no_valid_order"); it
+        // still has to get there within the time limit (task 4.3).
+        const bool none = entry.value("expect", std::string("order")) == "no_valid_order";
+        check(r.kind == (none ? ResultKind::NoValidOrder : ResultKind::Order),
+              entry.at("id").get<std::string>() + (none ? ": finds no order" : ": finds an order"));
         check(seconds < limit, entry.at("id").get<std::string>() + ": under " + std::to_string(limit) + " s");
     }
     char secs[32];

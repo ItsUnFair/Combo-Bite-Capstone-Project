@@ -64,7 +64,10 @@ def item_text(entry, items: dict, add_ons: dict) -> str:
     if entry.size:
         name = f"{entry.size} {name}" if entry.item else f"any {entry.size} {entry.category}"
     if entry.add_ons:
-        name += " + " + " + ".join(add_ons.get(a) or _readable(a) for a in entry.add_ons)
+        # In the menu's add-on order, the same as the order display (task 4.3).
+        place = {a: n for n, a in enumerate(add_ons)}
+        ordered = sorted(entry.add_ons, key=lambda a: place.get(a, len(place)))
+        name += " + " + " + ".join(add_ons.get(a) or _readable(a) for a in ordered)
     return f"{entry.quantity} x {name}" if entry.quantity > 1 else name
 
 

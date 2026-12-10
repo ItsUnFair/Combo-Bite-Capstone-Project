@@ -53,7 +53,7 @@ import textwrap
 from combobite import engine, ignored, llm, reply
 from combobite.prompt import RequestTooLong
 from combobite.questions import CANCEL_WORDS, BadAnswer, Cancelled, ConsoleIO, read_chain, understand
-from combobite.display import calorie_note, no_order_lines, order_lines
+from combobite.display import calorie_note, gave_up_lines, no_order_lines, order_lines
 from combobite.explain import nearest_lines, price_notice_date, why_lines
 from combobite.helptext import REQUESTS, help_lines, not_an_order_lines
 from combobite.summary import looking_for, money
@@ -240,7 +240,10 @@ class Session:
         else:
             self.io.tell("The chains I have menus for:")
         chain_id = self.pick_chain("Pick a number or name to switch (Enter to keep things as they are): ")
-        if chain_id is None or chain_id == self.chain:
+        if chain_id is None:
+            return
+        if chain_id == self.chain:
+            self.io.tell(f"Staying with {self._name(chain_id)}. What would you like?")
             return
         self.use_chain(chain_id)
         self.io.tell(f"OK, {self._name(chain_id)}. What would you like?")
@@ -332,11 +335,18 @@ class Session:
         if kind == "too_many_items":
             self.io.tell("That's more than 10 items. ComboBite plans orders of up to 10 at a time.")
             return
+        if kind == "no_valid_order" and result.get("gave_up"):
+            # The search stopped before it finished, so "nothing fits" isn't
+            # known, and the nearest orders may even fit (task 4.3).
+            for line in gave_up_lines(result):
+                self.io.tell(line)
+            return
         if kind == "no_valid_order":
             for line in no_order_lines(result, target, chain) + nearest_lines(result, target, chain):
                 self.io.tell(line)
             return
-        for line in order_lines(result, chain) + calorie_note(result, chain) + why_lines(result, target, chain):
+        for line in order_lines(result, chain) + calorie_note(result, chain) + gave_up_lines(result) + \
+                why_lines(result, target, chain):
             self.io.tell(line)
 
 

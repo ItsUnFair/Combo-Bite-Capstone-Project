@@ -27,14 +27,21 @@ output, never to the customer.
 ```
 Chains: 1. Burger King  2. McDonald's  3. Taco Bell  4. Wendy's
 1. Which chain? [Enter for McDonald's] 
-2. What do you want? (e.g. "2 cheeseburgers, large fries"; "menu" to see it; Enter to skip) 2 big macs, large fries
+2. What do you want? (e.g. "2 cheeseburgers, large fries"; "menu" to see it;
+   Enter to skip)
+   2 big macs, large fries
 3. Budget? (e.g. 10 or $8.50; Enter for none) 12 bucks
-4. Calories? (e.g. "at least 800", "under 1200", "700-900"; Enter for none) 
+4. Calories? (e.g. "at least 800", "under 1200", "700-900"; Enter for none)
+   
 ```
+
+Questions 2 and 4 are too long to leave room for the answer on the same
+line of an 80-column terminal, so the answer goes on the line below (task
+4.3). Everything ComboBite prints fits in 80 columns.
 
 | Question | Required? | Accepts |
 |---|---|---|
-| Chain | Yes, unless one was already picked or named in the request (then Enter keeps it) | A number from the list, a name or a nickname: `2`, `McDonald's`, `mickey d's`, `BK` |
+| Chain | Yes, unless one was named in the request or picked earlier (then Enter takes it; the one the request names comes first) | A number from the list, a name or a nickname: `2`, `McDonald's`, `mickey d's`, `BK` |
 | Items | No | Items or kinds of food, separated by commas, "and", `+` or `&`: `2 big macs, large fries, a coke`, `10 piece nuggets`, `3 tacos`, `big mac x2`, `a couple of crunchy tacos`, `a drink` |
 | Budget | No | `10`, `$8.50`, `10 bucks`, `8.5 dollars`, `under $10` |
 | Calories | No | `at least 800`, `800+`, `at least 1k`, `under 1200`, `up to 900`, `700-900`, `between 700 and 900` |

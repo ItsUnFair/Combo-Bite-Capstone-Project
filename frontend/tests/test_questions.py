@@ -111,6 +111,21 @@ def test_the_chain_the_request_named_is_offered():
     assert target.chain == "burger_king" and "[Enter for Burger King]" in io.asked[0]
 
 
+def test_the_chain_the_request_named_beats_the_session_chain():
+    """Task 4.3: "a frosty at wendys" while at Burger King, with the LLM busy,
+    offered Burger King."""
+    target, io = run(["", "frosty", "", ""], session="burger_king", suggested="wendys")
+    assert target.chain == "wendys" and "[Enter for Wendy's]" in io.asked[0]
+
+
+def test_a_long_bad_answer_is_cut_short_when_quoted_back():
+    _, io = run(["x" * 600, "", "fries", "", ""], session="wendys")
+    _, io2 = run(["", "fries", "", "y" * 600, ""], session="wendys")
+    for said in io.told + io2.told:
+        assert len(said) < 200
+    assert any('"' + "y" * 37 + '..." isn\'t a number of calories.' in said for said in io2.told)
+
+
 def test_the_chain_is_required_without_a_default():
     _, io = run(["", "4", "fries", "", ""])
     assert "Pick a chain to continue" in io.transcript
@@ -357,3 +372,51 @@ def test_questions_option_needs_no_internet(loaded, monkeypatch, capsys):
     monkeypatch.setattr("builtins.input", lambda question: next(answers))
     assert main(["--questions"]) == 0
     assert '"item": "fries"' in capsys.readouterr().out
+
+
+# ------------------------------------------------------- the real console -
+
+def test_fit_keeps_short_lines_and_wraps_long_ones_with_their_indent():
+    """Task 4.3: messages up to 115 characters were split mid-word by the
+    80-column Windows terminal."""
+    assert questions.fit("short") == ["short"]
+    long = '  "a 4 piece nuggets with ranch" isn\'t a chain ComboBite covers. Pick a number, or one of: Wendy\'s.'
+    lines = questions.fit(long)
+    assert len(lines) == 2 and all(len(line) <= 80 for line in lines)
+    assert lines[1].startswith("  ") and not lines[1].startswith("   ")
+    assert " ".join(part.strip() for part in lines) == long.strip()
+
+
+def test_the_console_fits_what_it_shows_and_leaves_room_to_answer(monkeypatch, capsys):
+    prompts = []
+    monkeypatch.setattr("builtins.input", lambda prompt="": prompts.append(prompt) or "under 900")
+    io = questions.ConsoleIO()
+    io.tell("No LLM is set up, so I can't read requests in plain English. Let's do it step by step instead "
+            '(type "cancel" to stop).')
+    assert io.ask("3. Budget? (e.g. 10 or $8.50; Enter for none) ") == "under 900"
+    assert io.ask('4. Calories? (e.g. "at least 800", "under 1200", "700-900"; Enter for none) ') == "under 900"
+    assert io.ask("\n> ") == "under 900"
+    shown = capsys.readouterr().out.splitlines()
+    assert all(len(line) <= 80 for line in shown)
+    # A short question is asked on its own line; a long one is shown, and the
+    # answer goes on the next line under it.
+    assert prompts == ["3. Budget? (e.g. 10 or $8.50; Enter for none) ", "   ", "> "]
+    assert '4. Calories? (e.g. "at least 800", "under 1200", "700-900"; Enter for none)' in shown
+    assert shown[-1] == ""  # the blank line before the "> " prompt
+
+
+def test_a_long_question_wraps_under_itself(monkeypatch, capsys):
+    monkeypatch.setattr("builtins.input", lambda prompt="": "fries")
+    questions.ConsoleIO().ask('2. What do you want? (e.g. "2 cheeseburgers, large fries"; "menu" to see it; '
+                              "Enter to skip) ")
+    shown = capsys.readouterr().out.splitlines()
+    assert shown == ['2. What do you want? (e.g. "2 cheeseburgers, large fries"; "menu" to see it;',
+                     "   Enter to skip)"]
+
+
+def test_the_console_treats_ctrl_z_as_the_end(monkeypatch, capsys):
+    def ctrl_z(prompt=""):
+        raise EOFError
+    monkeypatch.setattr("builtins.input", ctrl_z)
+    assert questions.ConsoleIO().ask("> ") is None
+

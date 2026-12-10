@@ -52,7 +52,7 @@ def test_only_one_valid_order_has_no_next_best_line():
 def test_an_equal_price_order():
     result, target, chain = solve_case("mcd_600_calories_under_10")
     assert explain.equal_price_sentence(result, Names(chain)) == (
-        "Another order costs the same ($4.78): Baked Apple Pie and large Coca-Cola, ordered separately. Both are "
+        "Another order costs the same ($4.78): large Coca-Cola and Baked Apple Pie, ordered separately. Both are "
         "the same number of things to order, so either works.")
 
 
@@ -147,9 +147,32 @@ def test_equal_price_with_fewer_things_says_so():
 
 
 def test_several_equal_price_orders_are_counted():
+    """Task 4.3: with three ties this used to say "(2 other orders cost the
+    same too)" next to "($10.49)", then "Both are ..." about three orders."""
     other = [single("big_mac"), single("fries", size="medium"), single("coca_cola", size="medium")]
     r = result([MEAL], equal_price_alternatives=[other, other, other])
-    assert "($10.49) (2 other orders cost the same too):" in explain.equal_price_sentence(r, Names(MCD))
+    assert explain.equal_price_sentence(r, Names(MCD)) == (
+        "3 other orders cost the same ($10.49), such as Big Mac, medium World Famous Fries and medium Coca-Cola, "
+        "ordered separately. This one is shown because it's the fewest things to order (1).")
+
+
+def test_several_equal_price_orders_with_no_fewer():
+    two = [single("big_mac"), single("fries", size="medium")]
+    r = result([single("mcchicken"), single("fries", size="large")], equal_price_alternatives=[two, two])
+    sentence = explain.equal_price_sentence(r, Names(MCD))
+    assert sentence.startswith("2 other orders cost the same")
+    assert sentence.endswith("None of them is fewer things to order than this one, so any of them works.")
+    assert "Both" not in sentence and ") (" not in sentence
+
+
+def test_a_name_ending_in_a_period_ends_the_sentence_once():
+    """Task 4.3: "...($4.49): Whopper Jr.." at Burger King."""
+    nxt = {"total_cents": 449, "calories": 330, "costs_more_cents": 110, "fewer_calories": 0,
+           "order": [single("whopper_jr")]}
+    r = result([single("cheeseburger")], total_cents=339, next_best=nxt)
+    lines = explain.why_lines(r, target(), BY_ID["burger_king"])
+    assert any(line.endswith("Whopper Jr.") for line in lines)
+    assert not any(".." in line for line in lines)
 
 
 def test_a_next_best_at_the_same_price_is_an_equal_price_order():

@@ -66,7 +66,7 @@ def test_an_item_with_no_calorie_data_and_a_calorie_limit(case_id, item, price):
 @needs_engine
 def test_an_incomplete_calorie_total():
     assert run_case("sample_cookie_no_calorie_data") == [
-        "Order this:", "  1 x Chocolate Chip Cookie", "  1 x small Soft Drink",
+        "Order this:", "  1 x small Soft Drink", "  1 x Chocolate Chip Cookie",
         "Total: $2.48, at least 150 calories",
         "Chocolate Chip Cookie has no calorie data, so the calorie total doesn't count",
         "it.",
@@ -195,3 +195,32 @@ def test_an_incomplete_total_without_names_still_says_why():
     result = {"calories_complete": False, "left_out": [], "order": ORDER}
     assert display.calorie_note(result, MCD) == [
         "Some items in this order have no calorie data, so the calorie total doesn't", "count them."]
+
+
+def test_a_long_headline_wraps_under_80():
+    """Task 4.3: parser sample q04 (two Whopper Jr. and two medium Cokes for
+    $12) printed a 90-character "Nothing on this menu ..." line."""
+    t = Target.from_dict({"format_version": 1, "chain": "burger_king", "max_price_cents": 1200,
+                          "items": [{"item": "whopper_jr", "quantity": 2},
+                                    {"item": "coca_cola", "quantity": 2, "size": "medium"}]})
+    lines = display.no_order_lines({"result": "no_valid_order", "nearest": []}, t, BY_ID["burger_king"])
+    assert lines[:2] == ["Nothing on this menu gets you 2 x Whopper Jr. and 2 x medium Coca-Cola for",
+                         "$12.00 or less."]
+    assert all(len(line) <= 80 for line in lines)
+
+
+def test_a_miss_of_zero_or_less_is_never_shown_as_a_miss():
+    """Task 4.3: "-1,360 calories short". Whatever the engine sends, only a
+    real miss is described as one."""
+    t = target(chain="wendys", min_calories=1450, max_price_cents=500)
+    result = {"result": "no_valid_order", "nearest": [
+        {"dropped": "min_calories", "calories_short": -1360, "total_cents": 2353, "calories": 2810,
+         "calories_complete": True, "order": []},
+        {"dropped": "budget", "over_budget_cents": 0, "total_cents": 500, "calories": 1500,
+         "calories_complete": True, "order": []}]}
+    text = "\n".join(display.no_order_lines(result, t, WENDYS))
+    assert "-1,360" not in text and "$0.00 over" not in text
+    assert "Without the calorie minimum: $23.53 for 2,810 calories" in text
+    from combobite import explain
+    assert not any("-" in s or "$0.00" in s for s in explain.nearest_sentences(result, t))
+

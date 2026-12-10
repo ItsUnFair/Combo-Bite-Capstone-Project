@@ -53,6 +53,20 @@ class Names:
         self.items = {i["id"]: i["name"] for i in chain.items} if chain else {}
         self.deals = {d["id"]: d["name"] for d in (chain.combos + chain.bundles)} if chain else {}
         self.add_ons = {a["id"]: a["name"] for a in chain.add_ons} if chain else {}
+        # Menu order (burgers, chicken, sides, drinks, desserts), the order
+        # things are said at the counter (task 4.3).
+        self.place = {item_id: n for n, item_id in enumerate(self.items)}
+        self.add_on_place = {add_on_id: n for n, add_on_id in enumerate(self.add_ons)}
+
+    def counter_order(self, entries: list) -> list:
+        """Deals first, in the engine's order, then single items in menu order:
+        "Big Mac, large Fries, medium Coca-Cola", never the engine's id order
+        (task 4.3 found "Coca-Cola" listed before the food)."""
+        return sorted(entries, key=lambda e: (0, 0) if "contents" in e
+                      else (1, self.place.get(e.get("item"), len(self.place))))
+
+    def add_on_order(self, add_ons) -> list:
+        return sorted(add_ons or [], key=lambda a: self.add_on_place.get(a, len(self.add_on_place)))
 
     def item(self, item_id: str) -> str:
         return self.items.get(item_id) or item_id.replace("_", " ")
@@ -69,7 +83,7 @@ def _food(item_id: str, size: str | None, add_ons, names: Names) -> str:
     text = names.item(item_id)
     if size and size != "regular":
         text = f"{size} {text}"
-    for add_on in add_ons or []:
+    for add_on in names.add_on_order(add_ons):
         text += f" + {names.add_on(add_on)}"
     return text
 
@@ -119,7 +133,7 @@ def order_lines(result: dict, chain, width: int = WIDTH) -> list:
     quantity_width = max([len(str(e["quantity"])) for e in result["order"]] + [1])
     lines = [HEADING]
     # Combos and bundles first, then single items: the meal, then the extras.
-    for entry in sorted(result["order"], key=lambda e: "contents" not in e):
+    for entry in names.counter_order(result["order"]):
         lines += entry_lines(entry, names, width, quantity_width)
     lines.append(total_line(result))
     return lines
@@ -172,11 +186,13 @@ def _alternative_heading(alt: dict) -> str:
     calories = _calories_text(alt["calories"], alt.get("calories_complete", True))
     priced = f"{total}, calories unknown" if calories == "calories unknown" else f"{total} for {calories}"
     dropped = alt["dropped"]
-    if dropped == "budget" and "over_budget_cents" in alt:
+    # Only a real miss is shown as one; anything else falls back to naming
+    # the limit (task 4.3 saw "-1,360 calories short" from a cut-short search).
+    if dropped == "budget" and alt.get("over_budget_cents", 0) > 0:
         how = f"{money(alt['over_budget_cents'])} over the budget"
-    elif dropped == "min_calories" and "calories_short" in alt:
+    elif dropped == "min_calories" and alt.get("calories_short", 0) > 0:
         how = f"{alt['calories_short']:,} calories short"
-    elif dropped == "max_calories" and "calories_over" in alt:
+    elif dropped == "max_calories" and alt.get("calories_over", 0) > 0:
         how = f"{alt['calories_over']:,} calories over the limit"
     else:
         how = {"budget": "Without the budget", "min_calories": "Without the calorie minimum",
@@ -199,7 +215,7 @@ def left_out_line(result: dict) -> str | None:
 def no_order_lines(result: dict, target, chain, width: int = WIDTH) -> list:
     """For an engine result whose "result" is "no_valid_order": what can't be
     met, items left out for missing calorie data, and the nearest orders."""
-    lines = [cant_meet(target, chain)]
+    lines = textwrap.wrap(cant_meet(target, chain), width=width, break_on_hyphens=False)
     left = left_out_line(result)
     if left:
         lines += textwrap.wrap(left, width=width)
@@ -218,7 +234,7 @@ def no_order_lines(result: dict, target, chain, width: int = WIDTH) -> list:
     for alt in nearest:
         lines += textwrap.wrap(_alternative_heading(alt), width=width, initial_indent="  ",
                                subsequent_indent="    ")
-        order = sorted(alt.get("order", []), key=lambda e: "contents" not in e)
+        order = names.counter_order(alt.get("order", []))
         q = max([len(str(e["quantity"])) for e in order] + [1])
         for entry in order:
             lines += ["  " + line for line in entry_lines(entry, names, width - 2, q)]
@@ -239,6 +255,20 @@ def _missing_from(result: dict, chain) -> list:
                 if label in missing and label not in found:
                     found.append(label)
     return found
+
+
+def gave_up_lines(result: dict, width: int = WIDTH) -> list:
+    """When the engine stopped searching at its work limit (task 4.3): the
+    answer is the best it found, which may not be the very best."""
+    if not result.get("gave_up"):
+        return []
+    if result.get("result") == "no_valid_order":
+        text = ("I couldn't finish searching for that in time, so I can't say whether an order fits. "
+                "Try asking for fewer items or limits.")
+    else:
+        text = ("I stopped searching after a few seconds to keep it quick, so there may be a better order "
+                "than this one.")
+    return textwrap.wrap(text, width=width)
 
 
 def calorie_note(result: dict, chain, width: int = WIDTH) -> list:

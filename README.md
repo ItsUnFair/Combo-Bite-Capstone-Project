@@ -9,8 +9,8 @@ then explains why.
 > reading are working, and plain `combobite` opens the ordering prompt and
 > shows the cheapest order the way it's placed, or what can't be met and the
 > nearest orders, with a "Why this order" explanation and the date prices
-> were checked. Next are the help text, guides and a usability check
-> (10.x, 11.x) and end-to-end testing (4.3).
+> were checked. Whole sessions have been tested end to end on every chain
+> (4.3). Next are the guides and a usability check (10.1, 10.3, 11.x).
 
 ## How it's built
 
@@ -20,7 +20,7 @@ then explains why.
 | Front end | Python 3.10+ | `frontend/` | The `combobite` command, LLM request parsing, output and explanations |
 | Menu data | JSON | `data/` | One file per chain (`data/chains/`), plus a format example in `data/sample/` |
 | Test data | JSON | `tests/` | Target examples and parser sample requests shared by both halves |
-| Docs | Markdown | `docs/` | [Data file format](docs/data-format.md), [target format](docs/target-format.md), [price refresh](docs/price-refresh.md), [optimizer rules](docs/optimizer-rules.md), [LLM connection](docs/llm.md), [request prompt](docs/request-prompt.md), [reply checks](docs/reply-checks.md), [ignored parts](docs/ignored-parts.md), [step-by-step questions](docs/step-by-step.md), [parser tests](docs/parser-tests.md), [prompt changes](docs/prompt-changes.md), [summary line](docs/summary-line.md), [ordering prompt](docs/ordering-prompt.md), [order display](docs/order-display.md), [why this order](docs/why-this-order.md) |
+| Docs | Markdown | `docs/` | [Data file format](docs/data-format.md), [target format](docs/target-format.md), [price refresh](docs/price-refresh.md), [optimizer rules](docs/optimizer-rules.md), [LLM connection](docs/llm.md), [request prompt](docs/request-prompt.md), [reply checks](docs/reply-checks.md), [ignored parts](docs/ignored-parts.md), [step-by-step questions](docs/step-by-step.md), [parser tests](docs/parser-tests.md), [prompt changes](docs/prompt-changes.md), [summary line](docs/summary-line.md), [ordering prompt](docs/ordering-prompt.md), [order display](docs/order-display.md), [why this order](docs/why-this-order.md), [end-to-end testing](docs/end-to-end.md) |
 
 Chains covered: McDonald's, Wendy's, Burger King and Taco Bell. Their prices
 are national-average estimates until they're checked at one store; see
@@ -137,6 +137,11 @@ named one yet, ComboBite lists them by number to pick from, and `chains`
 shows the list any time. If a chain's prices were last checked over 90 days
 ago, ComboBite warns you once when you pick it. See
 [docs/ordering-prompt.md](docs/ordering-prompt.md).
+
+`pytest` also runs whole sessions, from the greeting to `quit`, on every
+chain and every kind of request, through the real engine and the real
+console (task 4.3). What those sessions found and how it was fixed is in
+[docs/end-to-end.md](docs/end-to-end.md).
 
 ### Example requests
 

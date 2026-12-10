@@ -192,6 +192,12 @@ def test_chains_with_enter_keeps_the_chain():
     assert s.chain == "mcdonalds" and "OK," not in io.transcript and "How to ask" in io.transcript
 
 
+def test_chains_picking_the_current_one_says_so():
+    """Task 4.3: picking the chain already in use printed nothing at all."""
+    s, io, _, _ = session(["chains", "2"], chain="mcdonalds")
+    assert "Staying with McDonald's. What would you like?" in io.told and s.chain == "mcdonalds"
+
+
 def test_chains_before_any_is_picked():
     s, io, _, _ = session(["CHAINS", "bk"])
     assert "The chains I have menus for:" in io.told and s.chain == "burger_king"

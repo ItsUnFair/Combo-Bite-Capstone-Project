@@ -280,6 +280,28 @@ needs_engine = pytest.mark.skipif(
     not any(p.is_file() for p in engine.engine_candidates()), reason="the C++ engine isn't built")
 
 
+def test_an_order_from_a_search_that_stopped_early_says_so():
+    """Task 4.3: the note goes after the order and its total, before "Why this order"."""
+    s, io, _, _ = session(["a big mac"], [target_reply(items=[item("big_mac")])], solver=Solver(dict(ORDER, gave_up=True)))
+    told = io.told
+    note = next(n for n, line in enumerate(told) if line.startswith("I stopped searching after"))
+    assert any(line.startswith("Total: $") for line in told[:note])
+    assert "Why this order:" in told[note:] or not any(line.startswith("Why") for line in told)
+
+
+def test_a_search_cut_short_with_nothing_found_doesnt_claim_nothing_fits():
+    """Task 4.3: a cut-short search said "Nothing on this menu gets you ..."
+    and showed a nearest order "-1,360 calories short" that actually fit."""
+    cut_short = {"result": "no_valid_order", "gave_up": True, "left_out": [], "nearest": [
+        {"dropped": "min_calories", "calories_short": -1360, "total_cents": 2353, "calories": 2810,
+         "calories_complete": True, "order": [{"item": "big_mac", "quantity": 1, "size": "regular"}]}]}
+    s, io, _, _ = session(["a big mac, at least 1450 calories"], [target_reply(items=[item("big_mac")], min_calories=1450)],
+                          solver=Solver(cut_short))
+    text = io.transcript
+    assert "I couldn't finish searching for that in time" in text
+    assert "Nothing on this menu" not in text and "-1,360" not in text and "Order this:" not in text
+
+
 @needs_engine
 def test_solve_with_the_real_engine():
     from combobite.target import Target
@@ -304,6 +326,7 @@ def test_solve_removes_its_temporary_file(monkeypatch, tmp_path):
 
     def fake_run(command, **kwargs):
         seen["path"] = command[2]
+        seen["command"] = command
         seen["existed"] = __import__("os").path.exists(command[2])
         seen["sent"] = json.loads(open(command[2], encoding="utf-8").read())
         return subprocess.CompletedProcess(command, 0, stdout=json.dumps(ORDER), stderr="")
@@ -314,6 +337,8 @@ def test_solve_removes_its_temporary_file(monkeypatch, tmp_path):
     target = Target.from_dict(json.loads(target_reply(items=[item("big_mac")]))["target"])
     assert engine.solve(target)["total_cents"] == 1049
     assert seen["existed"] and seen["sent"]["items"][0]["item"] == "big_mac"
+    # Task 4.3: every search has a work limit, so the customer never waits a minute.
+    assert seen["command"][-2:] == ["--limit", str(engine.SOLVE_WORK_LIMIT)]
     assert not __import__("os").path.exists(seen["path"])
 
 

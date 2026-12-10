@@ -1,5 +1,5 @@
 {
-  "about": "Big requests for the speed check (task 3.4). Unlike tests/optimizer_cases.json these have no hand-calculated answers: `combobite-engine speed-check` times the fast search on each one, and checks it gives the same answer as the plain search (no shortcuts) wherever the plain search finishes. Each must finish within max_seconds.",
+  "about": "Big requests for the speed check (task 3.4). Unlike tests/optimizer_cases.json these have no hand-calculated answers: `combobite-engine speed-check` times the fast search on each one, and checks it gives the same answer as the plain search (no shortcuts) wherever the plain search finishes. Each must finish within max_seconds, and find an order unless it says \"expect\": \"no_valid_order\".",
   "data_folders": ["data/chains"],
   "max_seconds": 5,
   "targets": [
@@ -161,6 +161,107 @@
         "min_calories": null,
         "max_calories": null,
         "items": [],
+        "unsupported": []
+      }
+    },
+    {
+      "id": "wendys_most_calories_capped",
+      "request": "Wendy's: most calories for $27.75, at most 2,850, with 2 sides and a large drink (task 4.3: took 61 s)",
+      "target": {
+        "format_version": 1,
+        "chain": "wendys",
+        "goal": "most_calories",
+        "max_price_cents": 2775,
+        "min_calories": null,
+        "max_calories": 2850,
+        "items": [
+          {"category": "side", "quantity": 2, "size": null, "add_ons": []},
+          {"item": "soft_drink", "quantity": 1, "size": "large", "add_ons": []}
+        ],
+        "unsupported": []
+      }
+    },
+    {
+      "id": "wendys_most_calories_capped_burger",
+      "request": "Wendy's: most calories for $24, at most 2,850, with a burger (task 4.3: took 23 s)",
+      "target": {
+        "format_version": 1,
+        "chain": "wendys",
+        "goal": "most_calories",
+        "max_price_cents": 2400,
+        "min_calories": null,
+        "max_calories": 2850,
+        "items": [
+          {"category": "burger", "quantity": 1, "size": null, "add_ons": []}
+        ],
+        "unsupported": []
+      }
+    },
+    {
+      "id": "mcd_most_calories_capped",
+      "request": "McDonald's: most calories for $25, at most 1,500",
+      "target": {
+        "format_version": 1,
+        "chain": "mcdonalds",
+        "goal": "most_calories",
+        "max_price_cents": 2500,
+        "min_calories": null,
+        "max_calories": 1500,
+        "items": [],
+        "unsupported": []
+      }
+    },
+    {
+      "id": "wendys_seven_items_1450_calories",
+      "request": "Wendy's: a Spicy Chicken Sandwich, 3 large fries and 3 small Frostys, at least 1,450 calories (task 4.3: took 30 s)",
+      "target": {
+        "format_version": 1,
+        "chain": "wendys",
+        "goal": "cheapest",
+        "max_price_cents": null,
+        "min_calories": 1450,
+        "max_calories": null,
+        "items": [
+          {"item": "spicy_chicken_sandwich", "quantity": 1, "size": null, "add_ons": []},
+          {"item": "fries", "quantity": 3, "size": "large", "add_ons": []},
+          {"item": "frosty", "quantity": 3, "size": "small", "add_ons": []}
+        ],
+        "unsupported": []
+      }
+    },
+    {
+      "id": "wendys_three_singles_impossible",
+      "request": "Wendy's: most calories for $25.75 with 3 Dave's Singles, at least 3,550 calories (no order fits; task 4.3: took 54 s)",
+      "expect": "no_valid_order",
+      "target": {
+        "format_version": 1,
+        "chain": "wendys",
+        "goal": "most_calories",
+        "max_price_cents": 2575,
+        "min_calories": 3550,
+        "max_calories": null,
+        "items": [
+          {"item": "daves_single", "quantity": 3, "size": null, "add_ons": []}
+        ],
+        "unsupported": []
+      }
+    },
+    {
+      "id": "mcd_nine_items_2050_calories",
+      "request": "McDonald's: 3 Quarter Pounders with Cheese, 2 apple pies, 2 desserts and 2 chicken, at least 2,050 calories (task 4.3: over 30 s before)",
+      "target": {
+        "format_version": 1,
+        "chain": "mcdonalds",
+        "goal": "cheapest",
+        "max_price_cents": null,
+        "min_calories": 2050,
+        "max_calories": null,
+        "items": [
+          {"item": "quarter_pounder_cheese", "quantity": 3, "size": null, "add_ons": []},
+          {"item": "apple_pie", "quantity": 2, "size": null, "add_ons": []},
+          {"category": "dessert", "quantity": 2, "size": null, "add_ons": []},
+          {"category": "chicken", "quantity": 2, "size": null, "add_ons": []}
+        ],
         "unsupported": []
       }
     }
